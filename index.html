@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Liquid AI v4.51 — 500-Website Omni-Registry</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="liquid-shell" id="liquidShell">
+    <header class="liquid-header">
+      <div class="brand-area">
+        <span class="liquid-pill">LIQUID AI</span>
+        <div class="brand-titles">
+          <h1>Liquid AI <span class="ver-chip">v4.51</span></h1>
+          <p>500-Website Omni-Registry • Everything &amp; Global Intel</p>
+        </div>
+      </div>
+      <div class="header-buttons">
+        <button type="button" id="themeBtn" class="glass-btn">Dark</button>
+        <button type="button" id="updatesBtn" class="glass-btn">Updates</button>
+        <button type="button" id="clearBtn" class="glass-btn">Reset</button>
+      </div>
+    </header>
+
+    <section class="chat-stream" id="chatStream"></section>
+
+    <div class="quick-bar" id="quickBar">
+      <button type="button" data-q="500 websites">500 Websites</button>
+      <button type="button" data-q="premier league">Premier League</button>
+      <button type="button" data-q="player Erling Haaland">Haaland Stats</button>
+      <button type="button" data-q="Calculate (125 * 48) / 15">Math: (125*48)/15</button>
+      <button type="button" data-q="Who is Kylian Mbappe?">Kylian Mbappé</button>
+      <button type="button" data-q="weather in New York">NYC Weather</button>
+      <button type="button" data-q="spacex">SpaceX</button>
+      <button type="button" data-q="tell me a joke">Joke</button>
+    </div>
+
+    <form class="input-bar" id="chatForm">
+      <input type="text" id="userInput" placeholder="Ask Liquid AI v4.0 anything across 400 sites..." autocomplete="off" />
+      <button type="submit" class="send-btn">Send</button>
+    </form>
+  </main>
+
+  <div class="modal-backdrop" id="updatesModal">
+    <div class="modal-glass">
+      <div class="modal-head">
+        <h2>Liquid AI — Update Log</h2>
+        <button type="button" id="closeModalBtn" class="close-btn">&times;</button>
+      </div>
+      <div class="modal-body" id="changelogList"></div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
