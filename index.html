@@ -3,43 +3,64 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Liquid AI v4.51 — 500-Website Omni-Registry</title>
+  <title>Liquid AI v5.0 — Voice, Graphing, Multi-Chat & 500 Sites</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <main class="liquid-shell" id="liquidShell">
     <header class="liquid-header">
       <div class="brand-area">
+        <button type="button" id="sidebarBtn" class="glass-btn">Chats</button>
         <span class="liquid-pill">LIQUID AI</span>
         <div class="brand-titles">
-          <h1>Liquid AI <span class="ver-chip">v4.51</span></h1>
-          <p>500-Website Omni-Registry • Everything &amp; Global Intel</p>
+          <h1>Liquid AI <span class="ver-chip">v5.0</span></h1>
+          <p>Voice • Graphing • Multi-Chat • 500 Sites</p>
         </div>
       </div>
       <div class="header-buttons">
+        <button type="button" id="voiceOutBtn" class="glass-btn">Voice: Off</button>
+        <button type="button" id="exportBtn" class="glass-btn">Export</button>
         <button type="button" id="themeBtn" class="glass-btn">Dark</button>
         <button type="button" id="updatesBtn" class="glass-btn">Updates</button>
-        <button type="button" id="clearBtn" class="glass-btn">Reset</button>
+        <button type="button" id="clearBtn" class="glass-btn">New Chat</button>
       </div>
     </header>
 
-    <section class="chat-stream" id="chatStream"></section>
+    <div class="workspace-body">
+      <aside class="chat-sidebar" id="chatSidebar">
+        <div class="side-top">
+          <strong>Saved Threads</strong>
+          <button type="button" id="newThreadBtn" class="mini-btn">+ New</button>
+        </div>
+        <div class="thread-list" id="threadList"></div>
+        <div class="hub-links">
+          <strong>Liquid-Create-Lab Hub</strong>
+          <a href="https://github.io" target="_blank">Liquid AI v5.0</a>
+          <a href="https://github.com" target="_blank">All Lab Projects</a>
+        </div>
+      </aside>
 
-    <div class="quick-bar" id="quickBar">
-      <button type="button" data-q="500 websites">500 Websites</button>
-      <button type="button" data-q="premier league">Premier League</button>
-      <button type="button" data-q="player Erling Haaland">Haaland Stats</button>
-      <button type="button" data-q="Calculate (125 * 48) / 15">Math: (125*48)/15</button>
-      <button type="button" data-q="Who is Kylian Mbappe?">Kylian Mbappé</button>
-      <button type="button" data-q="weather in New York">NYC Weather</button>
-      <button type="button" data-q="spacex">SpaceX</button>
-      <button type="button" data-q="tell me a joke">Joke</button>
+      <div class="chat-main">
+        <section class="chat-stream" id="chatStream"></section>
+
+        <div class="quick-bar" id="quickBar">
+          <button type="button" data-q="graph x^2 - 4">Graph x² - 4</button>
+          <button type="button" data-q="countdown">Doomsday Timer</button>
+          <button type="button" data-q="500 websites">500 Websites</button>
+          <button type="button" data-q="premier league">Premier League</button>
+          <button type="button" data-q="player Erling Haaland">Haaland Stats</button>
+          <button type="button" data-q="Calculate (125 * 48) / 15">Math: (125*48)/15</button>
+          <button type="button" data-q="weather in New York">NY Weather</button>
+          <button type="button" data-q="tell me a joke">Joke</button>
+        </div>
+
+        <form class="input-bar" id="chatForm">
+          <button type="button" id="micBtn" class="mic-btn" title="Voice Input">Mic</button>
+          <input type="text" id="userInput" placeholder="Ask Liquid AI v5.0, speak with Mic, or type 'graph x^2 - 4'..." autocomplete="off" />
+          <button type="submit" class="send-btn">Send</button>
+        </form>
+      </div>
     </div>
-
-    <form class="input-bar" id="chatForm">
-      <input type="text" id="userInput" placeholder="Ask Liquid AI v4.0 anything across 400 sites..." autocomplete="off" />
-      <button type="submit" class="send-btn">Send</button>
-    </form>
   </main>
 
   <div class="modal-backdrop" id="updatesModal">
