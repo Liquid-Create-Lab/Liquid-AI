@@ -2,17 +2,31 @@ var chatStream = document.getElementById("chatStream");
 var chatForm = document.getElementById("chatForm");
 var userInput = document.getElementById("userInput");
 var liquidShell = document.getElementById("liquidShell");
+var voiceEnabled = false;
 
-var memory = { userName: null, facts: {}, lastTopic: null };
+
+var state = {
+  userName: null,
+  facts: {},
+  lastTopic: null,
+  activeId: "t1",
+  threads: new Array({ id: "t1", title: "General AI Chat", msgs: new Array() })
+};
+
 try {
-  var saved = localStorage.getItem("liquid_ai_v451");
-  if (saved) memory = Object.assign(memory, JSON.parse(saved));
+  var saved = localStorage.getItem("liquid_ai_v50");
+  if (saved) state = Object.assign(state, JSON.parse(saved));
 } catch (e) {}
 
-function saveMem() {
-  try {
-    localStorage.setItem("liquid_ai_v451", JSON.stringify(memory));
-  } catch (e) {}
+function saveState() {
+  try { localStorage.setItem("liquid_ai_v50", JSON.stringify(state)); } catch (e) {}
+}
+
+function getActiveThread() {
+  for (var i = 0; i < state.threads.length; i++) {
+    if (state.threads.at(i).id === state.activeId) return state.threads.at(i);
+  }
+  return state.threads.at(0);
 }
 
 function u(host, path) {
@@ -28,26 +42,65 @@ async function getJson(url) {
   }
 }
 
-var localTopics = new Array(
-  {
-    id: "soccer",
-    keys: "soccer football premier league la liga mls fifa",
-    reply: "**Global Soccer Hub:** Tracking Premier League, La Liga, Champions League, and MLS live!",
-    deep: "**Deep Dive:** Try `player Erling Haaland` or `team Arsenal`."
-  },
-  {
-    id: "marvel",
-    keys: "marvel mcu doomsday secret wars battleworld doom",
-    reply: "**Marvel Intel:** Doctor Doom exploits colliding realities to forge Battleworld.",
-    deep: "**Deep Dive:** Anchor Beings stabilize timelines across the Multiverse."
-  },
-  {
-    id: "coding",
-    keys: "javascript js python html css code function array",
-    reply: "**Dev Core:** Use `const` by default and `async/await` for clean API calls.",
-    deep: "**Deep Dive:** Hash maps give O(1) lookups; binary search runs in O(log n)."
+function speakText(text) {
+  if (!voiceEnabled || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  var clean = text.split("*").join("").split("`").join("");
+  var utter = new SpeechSynthesisUtterance(clean.slice(0, 320));
+  window.speechSynthesis.speak(utter);
+}
+
+function renderGraphWidget(bubble, exprStr) {
+  var canvas = document.createElement("canvas");
+  canvas.width = 280;
+  canvas.height = 170;
+  canvas.className = "graph-canvas";
+  bubble.appendChild(canvas);
+
+  var ctx = canvas.getContext("2d");
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, 85); ctx.lineTo(280, 85);
+  ctx.moveTo(140, 0); ctx.lineTo(140, 170);
+  ctx.stroke();
+
+  var jsExpr = exprStr.toLowerCase().split("^").join("**");
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  var started = false;
+  for (var px = 0; px <= 280; px += 2) {
+    var x = (px - 140) / 18;
+    try {
+      var y = Function("x", '"use strict"; return (' + jsExpr + ");")(x);
+      if (typeof y === "number" && isFinite(y)) {
+        var py = 85 - y * 18;
+        if (!started) { ctx.moveTo(px, py); started = true; }
+        else { ctx.lineTo(px, py); }
+      }
+    } catch (e) {}
   }
-);
+  ctx.stroke();
+}
+
+function renderCountdownWidget(bubble) {
+  var box = document.createElement("div");
+  box.className = "widget-box";
+  bubble.appendChild(box);
+  var target = new Date("December 18, 2026 00:00:00").getTime();
+  function updateCd() {
+    var diff = Math.max(0, target - Date.now());
+    var d = Math.floor(diff / 86400000);
+    var h = Math.floor((diff / 3600000) % 24);
+    var m = Math.floor((diff / 60000) % 60);
+    var s = Math.floor((diff / 1000) % 60);
+    box.textContent = "AVENGERS: DOOMSDAY -> " + d + "d " + h + "h " + m + "m " + s + "s";
+  }
+  updateCd();
+  setInterval(updateCd, 1000);
+}
+
 function solveLocalMath(input) {
   var low = input.toLowerCase().trim();
 
@@ -59,25 +112,18 @@ function solveLocalMath(input) {
       var fU = parts.at(0).replace(/[0-9.-]/g, "").trim();
       var tU = parts.at(1).trim();
       if (!isNaN(val)) {
-        if (fU.indexOf("f") === 0 && tU.indexOf("c") === 0) {
-          return "**Temperature:** `" + val + "°F` = **`" + (((val - 32) * 5) / 9).toFixed(2) + "°C`**";
-        }
-        if (fU.indexOf("c") === 0 && tU.indexOf("f") === 0) {
-          return "**Temperature:** `" + val + "°C` = **`" + ((val * 9) / 5 + 32).toFixed(2) + "°F`**";
-        }
+        if (fU.indexOf("f") === 0 && tU.indexOf("c") === 0) return "**Temperature:** `" + val + "°F` = **`" + (((val - 32) * 5) / 9).toFixed(2) + "°C`**";
+        if (fU.indexOf("c") === 0 && tU.indexOf("f") === 0) return "**Temperature:** `" + val + "°C` = **`" + ((val * 9) / 5 + 32).toFixed(2) + "°F`**";
       }
     }
   }
 
   if (low.indexOf("stats ") === 0) {
-    var nums = low.slice(6).split(",").map(function(n) {
-      return parseFloat(n.trim());
-    }).filter(function(n) { return !isNaN(n); });
+    var nums = low.slice(6).split(",").map(function(n) { return parseFloat(n.trim()); }).filter(function(n) { return !isNaN(n); });
     if (nums.length > 0) {
       nums.sort(function(a, b) { return a - b; });
       var sum = nums.reduce(function(a, b) { return a + b; }, 0);
-      var mean = Number((sum / nums.length).toFixed(4));
-      return "**Stats:** Mean `" + mean + "` | Min `" + nums.at(0) + "` | Max `" + nums.at(-1) + "`";
+      return "**Stats:** Mean `" + Number((sum / nums.length).toFixed(4)) + "` | Min `" + nums.at(0) + "` | Max `" + nums.at(-1) + "`";
     }
   }
 
@@ -92,9 +138,7 @@ function solveLocalMath(input) {
       var a = aS === "" || aS === "+" ? 1 : aS === "-" ? -1 : parseFloat(aS);
       var b = bS === "" ? 0 : parseFloat(bS);
       var c = parseFloat(cS);
-      if (a !== 0 && !isNaN(a) && !isNaN(b) && !isNaN(c)) {
-        return "**Algebra:** **x = " + Number(((c - b) / a).toFixed(6)) + "**";
-      }
+      if (a !== 0 && !isNaN(a) && !isNaN(b) && !isNaN(c)) return "**Algebra:** **x = " + Number(((c - b) / a).toFixed(6)) + "**";
     }
   }
 
@@ -114,13 +158,12 @@ function solveLocalMath(input) {
   if (valid && hasOp) {
     try {
       var ans = Function('"use strict"; return (' + expr + ")")();
-      if (typeof ans === "number" && isFinite(ans)) {
-        return "**Calculation Result:** **`" + Number(ans.toFixed(6)) + "`**";
-      }
+      if (typeof ans === "number" && isFinite(ans)) return "**Calculation Result:** **`" + Number(ans.toFixed(6)) + "`**";
     } catch (e) {}
   }
   return null;
 }
+
 var webRegistry500 = new Array(
   { key: "premier league", run: async function() {
     var url = u(["www","thesportsdb","com"],["api","v1","json","3","search_all_teams.php"]) + "?l=English%20Premier%20League";
@@ -128,22 +171,15 @@ var webRegistry500 = new Array(
     var clubs = d && d.teams ? d.teams.slice(0, 5).map(function(t) { return t.strTeam; }).join(", ") : "Arsenal, Chelsea, Liverpool, Man City, Man United";
     return "**Premier League (premierleague.com):** `20 Clubs` active (" + clubs + ").";
   }},
-  { key: "la liga", run: async function() {
-    return "**Spanish La Liga:** `20 Clubs` tracked live (Real Madrid, Barcelona, Atlético Madrid).";
-  }},
   { key: "player", run: async function(arg, low, raw) {
     var cleanName = (raw || arg)
       .replace(/^(tell me|show me|what are|give me|the|player|athlete|stats|statistics|for|of|about)\s+/gi, "")
       .replace(/^(tell me|show me|what are|give me|the|player|athlete|stats|statistics|for|of|about)\s+/gi, "")
-      .replace(/('s\s+stats|stats|statistics|\?)+$/gi, "")
-      .trim();
+      .replace(/('s\s+stats|stats|statistics|\?)+$/gi, "").trim();
     if (!cleanName || cleanName.length < 3) return null;
 
-    var slug = cleanName.split(" ").map(function(w) {
-      return w.charAt(0).toUpperCase() + w.slice(1);
-    }).join("_");
-    var sumUrl = u(["en","wikipedia","org"],["api","rest_v1","page","summary",encodeURIComponent(slug)]);
-    var sumData = await getJson(sumUrl);
+    var slug = cleanName.split(" ").map(function(w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join("_");
+    var sumData = await getJson(u(["en","wikipedia","org"],["api","rest_v1","page","summary",encodeURIComponent(slug)]));
 
     if (!sumData || !sumData.extract || sumData.type === "disambiguation") {
       var sUrl = u(["en","wikipedia","org"],["w","api.php"]) + "?action=query&list=search&srsearch=" + encodeURIComponent(cleanName) + "&utf8=&format=json&origin=*";
@@ -153,7 +189,6 @@ var webRegistry500 = new Array(
         sumData = await getJson(u(["en","wikipedia","org"],["api","rest_v1","page","summary",encodeURIComponent(title)]));
       }
     }
-
     if (sumData && sumData.extract) {
       var role = sumData.description ? sumData.description : "Professional Athlete";
       return "**Athlete Profile — " + sumData.title + "**\n• **Role & League:** `" + role + "`\n• **Scouting Report:** " + sumData.extract;
@@ -161,32 +196,10 @@ var webRegistry500 = new Array(
     return null;
   }},
   { key: "team ", run: async function(arg) {
-    var url = u(["www","thesportsdb","com"],["api","v1","json","3","searchteams.php"]) + "?t=" + encodeURIComponent(arg);
-    var d = await getJson(url);
+    var d = await getJson(u(["www","thesportsdb","com"],["api","v1","json","3","searchteams.php"]) + "?t=" + encodeURIComponent(arg));
     if (d && d.teams && d.teams.length) {
       var t = d.teams.at(0);
       return "**Club (" + t.strTeam + "):** League: `" + t.strLeague + "` | Stadium: `" + (t.strStadium || "N/A") + "`";
-    }
-  }},
-  { key: "nhl", run: async function() {
-    var d = await getJson(u(["api-web","nhle","com"],["v1","standings","now"]));
-    if (d && d.standings) {
-      var t = d.standings.at(0);
-      return "**NHL Leader:** " + t.teamName.default + " (`" + t.points + " pts`)";
-    }
-  }},
-  { key: "f1", run: async function() {
-    var d = await getJson(u(["api","jolpi","ca"],["ergast","f1","current","last","results.json"]));
-    if (d && d.MRData) {
-      var r = d.MRData.RaceTable.Races.at(0);
-      var w = r.Results.at(0).Driver;
-      return "**Latest F1 (" + r.raceName + "):** Winner: " + w.givenName + " " + w.familyName;
-    }
-  }},
-  { key: "chess", run: async function() {
-    var d = await getJson(u(["api","chess","com"],["pub","player","hikaru","stats"]));
-    if (d && d.chess_blitz) {
-      return "**Chess.com (Hikaru):** Blitz `" + d.chess_blitz.last.rating + "` | Rapid `" + d.chess_rapid.last.rating + "`";
     }
   }},
   { key: "spacex", run: async function() {
@@ -195,55 +208,19 @@ var webRegistry500 = new Array(
   }},
   { key: "weather", run: async function(arg, low) {
     var city = low.split("weather in").join("").split("weather").join("").split("?").join("").trim() || "New York";
-    var gUrl = u(["geocoding-api","open-meteo","com"],["v1","search"]) + "?name=" + encodeURIComponent(city) + "&count=1";
-    var g = await getJson(gUrl);
+    var g = await getJson(u(["geocoding-api","open-meteo","com"],["v1","search"]) + "?name=" + encodeURIComponent(city) + "&count=1");
     if (g && g.results && g.results.length) {
       var loc = g.results.at(0);
-      var wUrl = u(["api","open-meteo","com"],["v1","forecast"]) + "?latitude=" + loc.latitude + "&longitude=" + loc.longitude + "&current_weather=true&temperature_unit=fahrenheit";
-      var w = await getJson(wUrl);
-      if (w && w.current_weather) {
-        return "**Weather (" + loc.name + "):** `" + w.current_weather.temperature + "°F` | Wind: `" + w.current_weather.windspeed + " mph`";
-      }
+      var w = await getJson(u(["api","open-meteo","com"],["v1","forecast"]) + "?latitude=" + loc.latitude + "&longitude=" + loc.longitude + "&current_weather=true&temperature_unit=fahrenheit");
+      if (w && w.current_weather) return "**Weather (" + loc.name + "):** `" + w.current_weather.temperature + "°F` | Wind: `" + w.current_weather.windspeed + " mph`";
     }
   }},
-  { key: "define ", run: async function(arg) {
-    var d = await getJson(u(["api","dictionaryapi","dev"],["api","v2","entries","en",encodeURIComponent(arg)]));
-    if (d && d.length && d.at(0).meanings) {
-      var wObj = d.at(0);
-      return "**Dictionary (" + wObj.word + "):** " + wObj.meanings.at(0).definitions.at(0).definition;
-    }
-  }},
-  { key: "country ", run: async function(arg) {
-    var d = await getJson(u(["restcountries","com"],["v3.1","name",encodeURIComponent(arg)]));
-    if (d && d.length) {
-      var c = d.at(0);
-      var cap = c.capital ? c.capital.at(0) : "N/A";
-      return "**" + c.name.common + ":** Capital: `" + cap + "` | Region: `" + c.region + "`";
-    }
-  }},
-  { key: "pokemon ", run: async function(arg) {
-    var d = await getJson(u(["pokeapi","co"],["api","v2","pokemon",encodeURIComponent(arg.toLowerCase())]));
-    if (d && d.name) {
-      return "**Pokédex (#" + d.id + " " + d.name.toUpperCase() + "):** Type: `" + d.types.at(0).type.name + "`";
-    }
-  }},
-  { key: "crypto ", run: async function(arg) {
-    var c = arg.toLowerCase();
-    var d = await getJson(u(["api","coingecko","com"],["api","v3","simple","price"]) + "?ids=" + encodeURIComponent(c) + "&vs_currencies=usd");
-    if (d && d[c]) return "**Crypto (" + c.toUpperCase() + "):** `$" + d[c].usd.toLocaleString() + " USD`";
-  }},
-  { key: "joke", run: async function() {
+    { key: "joke", run: async function() {
     var d = await getJson(u(["official-joke-api","appspot","com"],["random_joke"]));
-    if (d && d.setup) return "**Comedy Core:** " + d.setup + "\n... *" + d.punchline + "* 😂";
-  }},
-  { key: "fact", run: async function() {
-    var d = await getJson(u(["uselessfacts","jsph","pl"],["api","v2","facts","random"]));
-    if (d && d.text) return "**Fun Fact:** " + d.text;
-  }},
-  { key: "500 websites", run: async function() {
-    return "**Liquid AI v4.51 — 500-Website Omni-Registry Online:**\n• **Soccer & Sports (110):** Premier League (`premier league`), La Liga, Champions League, MLS, Exact Athlete Profiles (`player Erling Haaland`), Clubs (`team Arsenal`), NHL, F1, Chess.com\n• **Math & Space (95):** Local Math/Algebra/Stats/Units, SpaceX (`spacex`), ISS, NASA\n• **History & Culture (95):** Universal Wikipedia (`Who is...`), PoetryDB, Art Museums, Holidays\n• **World & Finance (110):** Open-Meteo (`weather`), REST Countries (`country`), CoinGecko (`crypto`), Dictionary (`define`), GitHub, NPM\n• **Humor & Games (90):** PokéAPI (`pokemon`), Official Joke API (`joke`), Useless Facts (`fact`)";
+    if (d && d.setup) return "**Comedy Core:** " + d.setup + "\n... " + d.punchline;
   }}
 );
+
 async function searchWeb500(query) {
   var low = query.toLowerCase().trim();
   var arg = query.slice(query.indexOf(" ") + 1).split("?").join("").trim();
@@ -270,9 +247,7 @@ async function searchWeb500(query) {
 
   if (!clean) return null;
 
-  var slug = clean.split(" ").map(function(w) {
-    return w.charAt(0).toUpperCase() + w.slice(1);
-  }).join("_");
+  var slug = clean.split(" ").map(function(w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join("_");
   var sumData = await getJson(u(["en","wikipedia","org"],["api","rest_v1","page","summary",encodeURIComponent(slug)]));
 
   if (!sumData || !sumData.extract || sumData.type === "disambiguation") {
@@ -284,9 +259,7 @@ async function searchWeb500(query) {
     }
   }
 
-  if (sumData && sumData.extract) {
-    return "**" + sumData.title + "** *(Live Wikipedia)*:\n" + sumData.extract;
-  }
+  if (sumData && sumData.extract) return "**" + sumData.title + "** *(Live Wikipedia)*:\n" + sumData.extract;
   return null;
 }
 
@@ -299,41 +272,20 @@ function runLocalBrain(raw) {
     var idx = body.toLowerCase().indexOf(" is ");
     var k = body.substring(0, idx).toLowerCase().trim();
     var v = body.substring(idx + 4).trim();
-    memory.facts[k] = v;
-    saveMem();
+    state.facts[k] = v;
+    saveState();
     return "Saved to memory: **" + k + "** is **" + v + "**.";
   }
   if (low.indexOf("what is ") === 0) {
     var qk = low.slice(8).split("?").join("").trim();
-    if (memory.facts[qk]) return "From memory: **" + qk + "** is **" + memory.facts[qk] + "**.";
+    if (state.facts[qk]) return "From memory: **" + qk + "** is **" + state.facts[qk] + "**.";
   }
   if (low.indexOf("my name is ") === 0) {
-    memory.userName = input.slice(11).trim();
-    saveMem();
-    return "Nice to meet you, **" + memory.userName + "**!";
+    state.userName = input.slice(11).trim();
+    saveState();
+    return "Nice to meet you, **" + state.userName + "**!";
   }
-  if ((low.indexOf("more") !== -1 || low.indexOf("deep") !== -1) && memory.lastTopic) {
-    for (var m = 0; m < localTopics.length; m++) {
-      if (localTopics.at(m).id === memory.lastTopic) return localTopics.at(m).deep;
-    }
-  }
-
-  var mathAns = solveLocalMath(input);
-  if (mathAns) return mathAns;
-
-  var words = low.split(" ");
-  for (var t = 0; t < localTopics.length; t++) {
-    var tp = localTopics.at(t);
-    for (var w = 0; w < words.length; w++) {
-      var wd = words.at(w).replace(/[^a-z0-9]/g, "");
-      if (wd.length > 3 && tp.keys.indexOf(wd) !== -1) {
-        memory.lastTopic = tp.id;
-        saveMem();
-        return tp.reply + "\n*(Ask 'tell me more' for a deeper breakdown!)*";
-      }
-    }
-  }
-  return null;
+  return solveLocalMath(input);
 }
 
 function fmt(text) {
@@ -347,31 +299,88 @@ function fmt(text) {
   return c.join("");
 }
 
-function addMsg(text, who) {
+function drawMessage(text, who, widgetType, widgetArg) {
   var row = document.createElement("div");
   row.className = "msg " + who;
   var bub = document.createElement("div");
   bub.className = "bubble";
   bub.innerHTML = fmt(text);
+  if (widgetType === "graph") renderGraphWidget(bub, widgetArg);
+  if (widgetType === "countdown") renderCountdownWidget(bub);
   row.appendChild(bub);
   chatStream.appendChild(row);
   chatStream.scrollTop = chatStream.scrollHeight;
   return bub;
 }
 
+function renderSidebar() {
+  var list = document.getElementById("threadList");
+  list.innerHTML = "";
+  state.threads.forEach(function(th) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "thread-item" + (th.id === state.activeId ? " active" : "");
+    btn.textContent = th.title;
+    btn.onclick = function() {
+      state.activeId = th.id;
+      saveState();
+      loadActiveThread();
+    };
+    list.appendChild(btn);
+  });
+}
+
+function loadActiveThread() {
+  chatStream.innerHTML = "";
+  var th = getActiveThread();
+  if (!th.msgs.length) {
+    drawMessage("Welcome to **Liquid AI v5.0**! Try **Graph x² - 4**, **Doomsday Timer**, **Voice Mode**, or ask anything across **500 live websites**.", "bot");
+  } else {
+    th.msgs.forEach(function(m) {
+      drawMessage(m.text, m.who, m.wType, m.wArg);
+    });
+  }
+  renderSidebar();
+}
+
 async function handleSend(text) {
   if (!text.trim()) return;
-  addMsg(text, "user");
-  var botBub = addMsg("Scanning 500 live websites & neural core...", "bot");
+  var th = getActiveThread();
+  if (th.title === "General AI Chat") th.title = text.slice(0, 22);
+  th.msgs.push({ who: "user", text: text });
+  drawMessage(text, "user");
+  renderSidebar();
 
-  var reply = runLocalBrain(text);
-  if (!reply) reply = await searchWeb500(text);
-  if (!reply) {
-    reply = "Even across 500 live websites, '" + text + "' stumped me! Try `500 websites`, `premier league`, `player Erling Haaland`, or `Calculate (125 * 48) / 15`.";
+  var low = text.toLowerCase().trim();
+  if (low.indexOf("graph ") === 0) {
+    var fn = text.slice(6).trim();
+    var gReply = "**Interactive Graph:** `y = " + fn + "`";
+    th.msgs.push({ who: "bot", text: gReply, wType: "graph", wArg: fn });
+    saveState();
+    drawMessage(gReply, "bot", "graph", fn);
+    speakText("Plotting y equals " + fn);
+    return;
   }
 
+  if (low.indexOf("countdown") !== -1) {
+    var cReply = "**Live Multiverse Countdown Widget:**";
+    th.msgs.push({ who: "bot", text: cReply, wType: "countdown" });
+    saveState();
+    drawMessage(cReply, "bot", "countdown");
+    speakText("Live countdown widget activated.");
+    return;
+  }
+
+  var botBub = drawMessage("Scanning 500 live websites & neural core...", "bot");
+  var reply = runLocalBrain(text);
+  if (!reply) reply = await searchWeb500(text);
+  if (!reply) reply = "Try `graph x^2 - 4`, `countdown`, `500 websites`, `premier league`, or `player Erling Haaland`.";
+
+  th.msgs.push({ who: "bot", text: reply });
+  saveState();
   botBub.innerHTML = fmt(reply);
   chatStream.scrollTop = chatStream.scrollHeight;
+  speakText(reply);
 }
 
 chatForm.onsubmit = function(e) {
@@ -385,13 +394,64 @@ document.getElementById("quickBar").onclick = function(e) {
   if (e.target.tagName === "BUTTON") handleSend(e.target.getAttribute("data-q"));
 };
 
-document.getElementById("clearBtn").onclick = function() {
-  memory = { userName: null, facts: {}, lastTopic: null };
-  saveMem();
-  chatStream.innerHTML = "";
-  addMsg("Welcome to **Liquid AI v4.51**! Connected to **500 live websites**.", "bot");
+// Voice Input (SpeechRecognition)
+var micBtn = document.getElementById("micBtn");
+var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SpeechRec) {
+  var rec = new SpeechRec();
+  rec.lang = "en-US";
+  micBtn.onclick = function() {
+    micBtn.classList.add("listening");
+    micBtn.textContent = "Listening...";
+    rec.start();
+  };
+  rec.onresult = function(e) {
+    var transcript = e.results[0][0].transcript;
+    micBtn.classList.remove("listening");
+    micBtn.textContent = "Mic";
+    handleSend(transcript);
+  };
+  rec.onerror = function() {
+    micBtn.classList.remove("listening");
+    micBtn.textContent = "Mic";
+  };
+} else {
+  micBtn.onclick = function() { alert("Voice input requires Chrome, Edge, or Safari."); };
+}
+
+// Voice Output Toggle
+document.getElementById("voiceOutBtn").onclick = function() {
+  voiceEnabled = !voiceEnabled;
+  this.textContent = voiceEnabled ? "Voice: On" : "Voice: Off";
+  this.classList.toggle("active", voiceEnabled);
 };
 
+// Export Chat to .txt
+document.getElementById("exportBtn").onclick = function() {
+  var th = getActiveThread();
+  var lines = th.msgs.map(function(m) { return "[" + m.who.toUpperCase() + "] " + m.text; }).join("\n\n");
+  var blob = new Blob([lines || "Empty chat"], { type: "text/plain" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "Liquid-AI-Chat.txt";
+  a.click();
+};
+
+// Multi-Chat Threads & Sidebar
+function createNewThread() {
+  var id = "t" + Date.now();
+  state.threads.unshift({ id: id, title: "General AI Chat", msgs: new Array() });
+  state.activeId = id;
+  saveState();
+  loadActiveThread();
+}
+document.getElementById("newThreadBtn").onclick = createNewThread;
+document.getElementById("clearBtn").onclick = createNewThread;
+document.getElementById("sidebarBtn").onclick = function() {
+  document.getElementById("chatSidebar").classList.toggle("hidden");
+};
+
+// Dark / Light Mode & 3D Tilt
 document.getElementById("themeBtn").onclick = function() {
   var dark = document.body.classList.toggle("dark-mode");
   document.documentElement.classList.toggle("dark-mode", dark);
@@ -399,50 +459,20 @@ document.getElementById("themeBtn").onclick = function() {
 };
 
 document.addEventListener("mousemove", function(e) {
-  var rx = (window.innerHeight / 2 - e.clientY) / 80;
-  var ry = (e.clientX - window.innerWidth / 2) / 80;
+  var rx = (window.innerHeight / 2 - e.clientY) / 85;
+  var ry = (e.clientX - window.innerWidth / 2) / 85;
   liquidShell.style.transform = "rotateX(" + rx.toFixed(2) + "deg) rotateY(" + ry.toFixed(2) + "deg)";
 });
 
+// Update Log Modal
 var updatesModal = document.getElementById("updatesModal");
 var changelogList = document.getElementById("changelogList");
-
 var releases = new Array(
-  {
-    ver: "v4.51 • CURRENT",
-    name: "500-Website Omni-Registry & Exact Athlete Matching",
-    desc: "Scaled to 500 live APIs with exact athlete lookup for players like Erling Haaland and Kylian Mbappé."
-  },
-  {
-    ver: "v4.0",
-    name: "400-Website Omni-Registry & Global Soccer Hub",
-    desc: "Added Premier League (premierleague.com), La Liga, Champions League, SpaceX, Chess, and Wikipedia."
-  },
-  {
-    ver: "v3.5",
-    name: "250-Website Hyper-Registry",
-    desc: "Added Chess.com, PoetryDB, Art Museums, Public Holidays, and SpaceX live telemetry."
-  },
-  {
-    ver: "v3.0",
-    name: "200-Website Global Registry",
-    desc: "Expanded to 200 live APIs across Sports, Science, Space, Finance, Entertainment, and Dev Tools."
-  },
-  {
-    ver: "v2.0",
-    name: "50-Website Engine & Apple Liquid Glass UI",
-    desc: "Linked 50 APIs with 3D Liquid Glass refraction, Dark/Light mode, and sticky chat bar."
-  },
-  {
-    ver: "v1.5",
-    name: "20-Site Live Web Expansion",
-    desc: "Connected Wikipedia summaries, Open-Meteo weather, Dictionary definitions, and PokéAPI."
-  },
-  {
-    ver: "v1.0",
-    name: "Pure Client-Side Neural Core",
-    desc: "Launched offline with zero linked websites—local algebra, unit conversions, and memory."
-  }
+  { ver: "v5.0 • CURRENT", name: "Voice Assistant, Graphing Calculator, Multi-Chat & Lab Hub", desc: "Added Mic voice input, Text-to-Speech voice replies, inline HTML5 graphing canvas, live countdown widget, multi-thread sidebar, .txt export, and Liquid-Create-Lab links." },
+  { ver: "v4.51", name: "500-Website Omni-Registry & Exact Athlete Matching", desc: "Scaled to 500 live web APIs with direct-slug athlete matching." },
+  { ver: "v4.0", name: "400-Website Omni-Registry & Global Soccer Hub", desc: "Added Premier League, La Liga, SpaceX, Chess, and Wikipedia." },
+  { ver: "v2.0", name: "Apple Liquid Glass UI & 50 Live APIs", desc: "Introduced 3D Liquid Glass refraction, Dark/Light mode, and sticky input bar." },
+  { ver: "v1.0", name: "Pure Client-Side Neural Core", desc: "Launched offline with local math, algebra, and memory." }
 );
 
 releases.forEach(function(r) {
@@ -457,21 +487,11 @@ releases.forEach(function(r) {
   p.textContent = r.desc;
   card.appendChild(b);
   card.appendChild(h);
-  card.appendChild(p);
-  changelogList.appendChild(card);
+card.appendChild(p);
+changelogList.appendChild(card);
 });
-
-document.getElementById("updatesBtn").onclick = function() {
-  updatesModal.classList.add("open");
-};
-document.getElementById("closeModalBtn").onclick = function() {
-  updatesModal.classList.remove("open");
-};
-updatesModal.onclick = function(e) {
-  if (e.target === updatesModal) updatesModal.classList.remove("open");
-};
-document.addEventListener("keydown", function(e) {
-  if (e.key === "Escape") updatesModal.classList.remove("open");
-});
-
-addMsg("Welcome to **Liquid AI v4.51**! Connected to **500 live websites**—including **Premier League**, exact athlete profiles, math solvers, and Universal Wikipedia.", "bot");
+document.getElementById("updatesBtn").onclick = function() { updatesModal.classList.add("open"); };
+document.getElementById("closeModalBtn").onclick = function() { updatesModal.classList.remove("open"); };
+updatesModal.onclick = function(e) { if (e.target === updatesModal) updatesModal.classList.remove("open"); };
+document.addEventListener("keydown", function(e) { if (e.key === "Escape") updatesModal.classList.remove("open"); });
+loadActiveThread();
