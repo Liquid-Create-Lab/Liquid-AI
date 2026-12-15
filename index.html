@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Liquid AI v5.0 — Voice, Graphing, Multi-Chat & 500 Sites</title>
+  <title>Liquid AI v6.0 — AI OS, Themes, Mini-Apps & Image Cards</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#2563eb" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -13,11 +15,12 @@
         <button type="button" id="sidebarBtn" class="glass-btn">Chats</button>
         <span class="liquid-pill">LIQUID AI</span>
         <div class="brand-titles">
-          <h1>Liquid AI <span class="ver-chip">v5.0</span></h1>
-          <p>Voice • Graphing • Multi-Chat • 500 Sites</p>
+          <h1>Liquid AI <span class="ver-chip">v6.0</span></h1>
+          <p>AI OS • Visual Cards • Mini-Apps • 500 Sites</p>
         </div>
       </div>
       <div class="header-buttons">
+        <button type="button" id="glassThemeBtn" class="glass-btn">Tint: Sapphire</button>
         <button type="button" id="voiceOutBtn" class="glass-btn">Voice: Off</button>
         <button type="button" id="exportBtn" class="glass-btn">Export</button>
         <button type="button" id="themeBtn" class="glass-btn">Dark</button>
@@ -35,7 +38,7 @@
         <div class="thread-list" id="threadList"></div>
         <div class="hub-links">
           <strong>Liquid-Create-Lab Hub</strong>
-          <a href="https://github.io" target="_blank">Liquid AI v5.0</a>
+          <a href="https://github.io" target="_blank">Liquid AI Live</a>
           <a href="https://github.com" target="_blank">All Lab Projects</a>
         </div>
       </aside>
@@ -44,19 +47,19 @@
         <section class="chat-stream" id="chatStream"></section>
 
         <div class="quick-bar" id="quickBar">
+          <button type="button" data-q="show me Erling Haaland">Image Card</button>
+          <button type="button" data-q="pomodoro">Pomodoro</button>
+          <button type="button" data-q="todo">To-Do App</button>
+          <button type="button" data-q="flashcards: Mitochondria = Powerhouse of cell | Photosynthesis = Light to energy | Newton = Gravity">Flashcards</button>
           <button type="button" data-q="graph x^2 - 4">Graph x² - 4</button>
-          <button type="button" data-q="countdown">Doomsday Timer</button>
-          <button type="button" data-q="500 websites">500 Websites</button>
+          <button type="button" data-q="run js: Math.pow(2, 10)">Run JS</button>
           <button type="button" data-q="premier league">Premier League</button>
-          <button type="button" data-q="player Erling Haaland">Haaland Stats</button>
-          <button type="button" data-q="Calculate (125 * 48) / 15">Math: (125*48)/15</button>
-          <button type="button" data-q="weather in New York">NY Weather</button>
-          <button type="button" data-q="tell me a joke">Joke</button>
+          <button type="button" data-q="500 websites">500 Sites</button>
         </div>
 
         <form class="input-bar" id="chatForm">
           <button type="button" id="micBtn" class="mic-btn" title="Voice Input">Mic</button>
-          <input type="text" id="userInput" placeholder="Ask Liquid AI v5.0, speak with Mic, or type 'graph x^2 - 4'..." autocomplete="off" />
+          <input type="text" id="userInput" placeholder="Try 'show me Tokyo', 'pomodoro', 'todo', 'flashcards: Q = A | Q2 = A2'..." autocomplete="off" />
           <button type="submit" class="send-btn">Send</button>
         </form>
       </div>
