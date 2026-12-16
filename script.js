@@ -589,3 +589,49 @@ document.getElementById("closeModalBtn").onclick = function() { updatesModal.cla
 updatesModal.onclick = function(e) { if (e.target === updatesModal) updatesModal.classList.remove("open"); };
 document.addEventListener("keydown", function(e) { if (e.key === "Escape") updatesModal.classList.remove("open"); });
 loadActiveThread();
+function deleteThread(id) {
+  state.threads = state.threads.filter(function(t) { return t.id !== id; });
+  if (state.threads.length === 0) {
+    state.threads.push({ id: "t" + Date.now(), title: "General AI Chat", msgs: new Array() });
+  }
+  if (state.activeId === id) {
+    state.activeId = state.threads.at(0).id;
+  }
+  saveState();
+  loadActiveThread();
+}
+
+function renderSidebar() {
+  var list = document.getElementById("threadList");
+  list.innerHTML = "";
+  state.threads.forEach(function(th) {
+    var row = document.createElement("div");
+    row.className = "thread-row" + (th.id === state.activeId ? " active" : "");
+
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "thread-title-btn";
+    btn.textContent = th.title;
+    btn.onclick = function() {
+      state.activeId = th.id;
+      saveState();
+      loadActiveThread();
+    };
+
+    var delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "thread-del-btn";
+    delBtn.title = "Delete Chat";
+    delBtn.textContent = "×";
+    delBtn.onclick = function(e) {
+      e.stopPropagation();
+      deleteThread(th.id);
+    };
+
+    row.appendChild(btn);
+    row.appendChild(delBtn);
+    list.appendChild(row);
+  });
+}
+
+renderSidebar();
