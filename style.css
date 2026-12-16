@@ -382,3 +382,57 @@ padding: 20px;
 .rel-badge { display: inline-block; font-size: 0.68rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: linear-gradient(135deg, #0ea5e9, var(--accent)); color: #ffffff; margin-bottom: 4px; }
 .rel-card h3 { font-size: 0.88rem; margin-bottom: 2px; }
 .rel-card p { font-size: 0.78rem; color: var(--text-sub); }
+.thread-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  background: var(--bot-bg);
+  border: 1px solid var(--border-glass);
+  border-radius: 12px;
+  padding: 4px 6px 4px 10px;
+  transition: border-color 0.15s ease;
+}
+
+.thread-row.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.thread-title-btn {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 4px 0;
+}
+
+.thread-del-btn {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+  font-size: 0.85rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.thread-del-btn:hover {
+  background: #ef4444;
+  color: #ffffff;
+}
