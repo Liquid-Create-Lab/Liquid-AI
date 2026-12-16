@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Liquid AI v6.0 — AI OS, Themes, Mini-Apps & Image Cards</title>
+  <title>Liquid AI v7.0 — AI OS, Slash Commands, Mini-Apps & 500 Sites</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#2563eb" />
   <link rel="stylesheet" href="style.css" />
@@ -15,8 +15,8 @@
         <button type="button" id="sidebarBtn" class="glass-btn">Chats</button>
         <span class="liquid-pill">LIQUID AI</span>
         <div class="brand-titles">
-          <h1>Liquid AI <span class="ver-chip">v6.0</span></h1>
-          <p>AI OS • Visual Cards • Mini-Apps • 500 Sites</p>
+          <h1>Liquid AI <span class="ver-chip">v7.0</span></h1>
+          <p>AI OS • Slash Menu • Mini-Apps • 500 Sites</p>
         </div>
       </div>
       <div class="header-buttons">
@@ -43,23 +43,27 @@
         </div>
       </aside>
 
-      <div class="chat-main">
+      <div class="chat-main" id="chatMain">
         <section class="chat-stream" id="chatStream"></section>
 
+        <div class="slash-menu" id="slashMenu"></div>
+
         <div class="quick-bar" id="quickBar">
-          <button type="button" data-q="show me Erling Haaland">Image Card</button>
+          <button type="button" data-q="/help">/ Commands</button>
+          <button type="button" data-q="play trivia">Play Trivia</button>
+          <button type="button" data-q="focus sounds">Focus Audio</button>
+          <button type="button" data-q="roll d20">Roll d20</button>
           <button type="button" data-q="pomodoro">Pomodoro</button>
           <button type="button" data-q="todo">To-Do App</button>
           <button type="button" data-q="flashcards: Mitochondria = Powerhouse of cell | Photosynthesis = Light to energy | Newton = Gravity">Flashcards</button>
           <button type="button" data-q="graph x^2 - 4">Graph x² - 4</button>
-          <button type="button" data-q="run js: Math.pow(2, 10)">Run JS</button>
+          <button type="button" data-q="show me Erling Haaland">Image Card</button>
           <button type="button" data-q="premier league">Premier League</button>
-          <button type="button" data-q="500 websites">500 Sites</button>
         </div>
 
         <form class="input-bar" id="chatForm">
           <button type="button" id="micBtn" class="mic-btn" title="Voice Input">Mic</button>
-          <input type="text" id="userInput" placeholder="Try 'show me Tokyo', 'pomodoro', 'todo', 'flashcards: Q = A | Q2 = A2'..." autocomplete="off" />
+          <input type="text" id="userInput" placeholder="Type '/' for commands, paste notes with '/summarize ', or ask anything..." autocomplete="off" />
           <button type="submit" class="send-btn">Send</button>
         </form>
       </div>
