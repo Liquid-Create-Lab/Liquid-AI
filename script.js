@@ -3,25 +3,25 @@ var chatForm = document.getElementById("chatForm");
 var userInput = document.getElementById("userInput");
 var liquidShell = document.getElementById("liquidShell");
 var voiceEnabled = false;
-
-var voiceEnabled = false;
+var audioCtx = null;
+var activeAudioNode = null;
 
 var state = {
   userName: null,
   facts: {},
-  todos: new Array("Explore Liquid AI v6.0", "Test Pomodoro & Flashcards"),
+  todos: new Array("Explore Liquid AI v7.0", "Test Slash Commands (/)"),
   tintIdx: 0,
   activeId: "t1",
   threads: new Array({ id: "t1", title: "General AI Chat", msgs: new Array() })
 };
 
 try {
-  var saved = localStorage.getItem("liquid_ai_v60");
+  var saved = localStorage.getItem("liquid_ai_v70");
   if (saved) state = Object.assign(state, JSON.parse(saved));
 } catch (e) {}
 
 function saveState() {
-  try { localStorage.setItem("liquid_ai_v60", JSON.stringify(state)); } catch (e) {}
+  try { localStorage.setItem("liquid_ai_v70", JSON.stringify(state)); } catch (e) {}
 }
 
 function getActiveThread() {
@@ -51,7 +51,6 @@ function speakText(text) {
   window.speechSynthesis.speak(new SpeechSynthesisUtterance(clean.slice(0, 300)));
 }
 
-/* Widget 1: Inline Graphing Calculator */
 function renderGraphWidget(bubble, exprStr) {
   var canvas = document.createElement("canvas");
   canvas.width = 280;
@@ -85,7 +84,6 @@ function renderGraphWidget(bubble, exprStr) {
   ctx.stroke();
 }
 
-/* Widget 2: Pomodoro 25-Min Focus Timer */
 function renderPomodoroWidget(bubble) {
   var box = document.createElement("div");
   box.className = "widget-box";
@@ -143,8 +141,6 @@ function renderPomodoroWidget(bubble) {
   box.appendChild(row);
   bubble.appendChild(box);
 }
-
-/* Widget 3: Persistent To-Do Checklist App */
 function renderTodoWidget(bubble) {
   var box = document.createElement("div");
   box.className = "widget-box";
@@ -198,7 +194,6 @@ function renderTodoWidget(bubble) {
   redrawTodos();
 }
 
-/* Widget 4: Interactive Flip Flashcards */
 function renderFlashcardsWidget(bubble, rawCards) {
   var pairs = rawCards.split("|").map(function(p) {
     var parts = p.split("=");
@@ -218,24 +213,145 @@ function renderFlashcardsWidget(bubble, rawCards) {
 
   function updateCard() {
     var cur = pairs.at(idx);
-    cardBox.textContent = flipped ? "Answer: " + cur.a : "Question (" + (idx + 1) + "/" + pairs.length + "): " + cur.q + " (Click to flip)";
+    cardBox.textContent = flipped
+      ? "Answer: " + cur.a
+      : "Question (" + (idx + 1) + "/" + pairs.length + "): " + cur.q + " (Click to flip)";
   }
 
-  cardBox.onclick = function() {
-    flipped = !flipped;
-    updateCard();
-  };
-  nextBtn.onclick = function() {
-    idx = (idx + 1) % pairs.length;
-    flipped = false;
-    updateCard();
-  };
+  cardBox.onclick = function() { flipped = !flipped; updateCard(); };
+  nextBtn.onclick = function() { idx = (idx + 1) % pairs.length; flipped = false; updateCard(); };
 
   navRow.appendChild(nextBtn);
   bubble.appendChild(cardBox);
   bubble.appendChild(navRow);
   updateCard();
-}function solveLocalMath(input) {
+}
+
+function toggleFocusSound(mode, statusEl) {
+  if (activeAudioNode) {
+    try { activeAudioNode.stop(); } catch (e) {}
+    activeAudioNode = null;
+    if (statusEl) statusEl.textContent = "Audio Stopped";
+    return;
+  }
+  var AudioContext = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContext) return;
+  if (!audioCtx) audioCtx = new AudioContext();
+
+  if (mode === "rain") {
+    var bufferSize = audioCtx.sampleRate * 2;
+    var buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    var data = buffer.getChannelData(0);
+    var lastOut = 0;
+    for (var i = 0; i < bufferSize; i++) {
+      var white = Math.random() * 2 - 1;
+      data[i] = (lastOut + 0.02 * white) / 1.02;
+      lastOut = data[i];
+      data[i] *= 2.5;
+    }
+    var noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+    var gain = audioCtx.createGain();
+    gain.gain.value = 0.18;
+    noise.connect(gain);
+    gain.connect(audioCtx.destination);
+    noise.start();
+    activeAudioNode = noise;
+    if (statusEl) statusEl.textContent = "Playing: Deep Rain / Brown Noise";
+  } else {
+    var osc = audioCtx.createOscillator();
+    var g2 = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 174;
+    g2.gain.value = 0.08;
+    osc.connect(g2);
+    g2.connect(audioCtx.destination);
+    osc.start();
+    activeAudioNode = osc;
+    if (statusEl) statusEl.textContent = "Playing: 174Hz Deep Focus Tone";
+  }
+}
+
+function renderAudioWidget(bubble) {
+  var box = document.createElement("div");
+  box.className = "widget-box";
+  var status = document.createElement("div");
+  status.style.fontWeight = "800";
+  status.style.fontSize = "0.82rem";
+  status.textContent = "Web Audio Focus Deck Ready";
+
+  var row = document.createElement("div");
+  row.className = "widget-row";
+  var rainBtn = document.createElement("button");
+  rainBtn.type = "button";
+  rainBtn.className = "mini-btn";
+  rainBtn.textContent = "Rain Noise";
+  rainBtn.onclick = function() { toggleFocusSound("rain", status); };
+
+  var toneBtn = document.createElement("button");
+  toneBtn.type = "button";
+  toneBtn.className = "mini-btn";
+  toneBtn.textContent = "174Hz Focus";
+  toneBtn.onclick = function() { toggleFocusSound("tone", status); };
+
+  row.appendChild(rainBtn);
+  row.appendChild(toneBtn);
+  box.appendChild(status);
+  box.appendChild(row);
+  bubble.appendChild(box);
+}
+
+async function renderTriviaWidget(bubble) {
+  var box = document.createElement("div");
+  box.className = "widget-box";
+  box.textContent = "Loading live trivia question...";
+  bubble.appendChild(box);
+
+  var d = await getJson(u(["opentdb","com"],["api.php"]) + "?amount=1&type=multiple");
+  if (!d || !d.results || !d.results.length) {
+    box.textContent = "Trivia server busy — try again in a second!";
+    return;
+  }
+  var qObj = d.results.at(0);
+  var parser = document.createElement("div");
+  parser.innerHTML = qObj.question;
+  var cleanQ = parser.textContent;
+  parser.innerHTML = qObj.correct_answer;
+  var correct = parser.textContent;
+
+  var opts = qObj.incorrect_answers.map(function(ans) {
+    parser.innerHTML = ans;
+    return parser.textContent;
+  });
+  opts.push(correct);
+  opts.sort(function() { return Math.random() - 0.5; });
+
+  box.innerHTML = "";
+  var qTitle = document.createElement("div");
+  qTitle.style.fontWeight = "800";
+  qTitle.style.marginBottom = "6px";
+  qTitle.textContent = cleanQ;
+  box.appendChild(qTitle);
+
+  opts.forEach(function(opt) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "quiz-opt-btn";
+    b.textContent = opt;
+    b.onclick = function() {
+      if (opt === correct) {
+        b.classList.add("correct");
+        b.textContent = opt + "  ✓ Correct!";
+      } else {
+        b.classList.add("wrong");
+        b.textContent = opt + "  ✗ (Answer: " + correct + ")";
+      }
+    };
+    box.appendChild(b);
+  });
+}
+function solveLocalMath(input) {
   var low = input.toLowerCase().trim();
 
   if (low.indexOf(" to ") !== -1 && (low.indexOf("f") !== -1 || low.indexOf("c") !== -1)) {
@@ -246,8 +362,12 @@ function renderFlashcardsWidget(bubble, rawCards) {
       var fU = parts.at(0).replace(/[0-9.-]/g, "").trim();
       var tU = parts.at(1).trim();
       if (!isNaN(val)) {
-        if (fU.indexOf("f") === 0 && tU.indexOf("c") === 0) return "**Temperature:** `" + val + "°F` = **`" + (((val - 32) * 5) / 9).toFixed(2) + "°C`**";
-        if (fU.indexOf("c") === 0 && tU.indexOf("f") === 0) return "**Temperature:** `" + val + "°C` = **`" + ((val * 9) / 5 + 32).toFixed(2) + "°F`**";
+        if (fU.indexOf("f") === 0 && tU.indexOf("c") === 0) {
+          return "**Temperature:** `" + val + "°F` = **`" + (((val - 32) * 5) / 9).toFixed(2) + "°C`**";
+        }
+        if (fU.indexOf("c") === 0 && tU.indexOf("f") === 0) {
+          return "**Temperature:** `" + val + "°C` = **`" + ((val * 9) / 5 + 32).toFixed(2) + "°F`**";
+        }
       }
     }
   }
@@ -263,7 +383,9 @@ function renderFlashcardsWidget(bubble, rawCards) {
       var a = aS === "" || aS === "+" ? 1 : aS === "-" ? -1 : parseFloat(aS);
       var b = bS === "" ? 0 : parseFloat(bS);
       var c = parseFloat(cS);
-      if (a !== 0 && !isNaN(a) && !isNaN(b) && !isNaN(c)) return "**Algebra:** **x = " + Number(((c - b) / a).toFixed(6)) + "**";
+      if (a !== 0 && !isNaN(a) && !isNaN(b) && !isNaN(c)) {
+        return "**Algebra:** **x = " + Number(((c - b) / a).toFixed(6)) + "**";
+      }
     }
   }
 
@@ -283,7 +405,9 @@ function renderFlashcardsWidget(bubble, rawCards) {
   if (valid && hasOp) {
     try {
       var ans = Function('"use strict"; return (' + expr + ")")();
-      if (typeof ans === "number" && isFinite(ans)) return "**Calculation Result:** **`" + Number(ans.toFixed(6)) + "`**";
+      if (typeof ans === "number" && isFinite(ans)) {
+        return "**Calculation Result:** **`" + Number(ans.toFixed(6)) + "`**";
+      }
     } catch (e) {}
   }
   return null;
@@ -306,7 +430,6 @@ async function fetchWikiWithImage(topic) {
 
 async function searchWeb500(query) {
   var low = query.toLowerCase().trim();
-  var arg = query.slice(query.indexOf(" ") + 1).split("?").join("").trim();
 
   if (low.indexOf("premier league") !== -1) {
     var d = await getJson(u(["www","thesportsdb","com"],["api","v1","json","3","search_all_teams.php"]) + "?l=English%20Premier%20League");
@@ -320,7 +443,9 @@ async function searchWeb500(query) {
     if (g && g.results && g.results.length) {
       var loc = g.results.at(0);
       var w = await getJson(u(["api","open-meteo","com"],["v1","forecast"]) + "?latitude=" + loc.latitude + "&longitude=" + loc.longitude + "&current_weather=true&temperature_unit=fahrenheit");
-      if (w && w.current_weather) return { text: "**Weather (" + loc.name + "):** `" + w.current_weather.temperature + "°F` | Wind: `" + w.current_weather.windspeed + " mph`" };
+      if (w && w.current_weather) {
+        return { text: "**Weather (" + loc.name + "):** `" + w.current_weather.temperature + "°F` | Wind: `" + w.current_weather.windspeed + " mph`" };
+      }
     }
   }
 
@@ -330,7 +455,7 @@ async function searchWeb500(query) {
   }
 
   if (low.indexOf("500 websites") !== -1 || low.indexOf("500 sites") !== -1) {
-    return { text: "**Liquid AI v6.0 — 500-Website Omni-Registry + AI OS Mini-Apps:**\n• **Mini-Apps:** `pomodoro` (Focus Timer), `todo` (Checklist), `flashcards: Q = A | Q2 = A2`, `graph x^2 - 4`, `run js: 2+2`\n• **Visual Cards:** `show me Erling Haaland` or `show me Tokyo`\n• **Soccer & Sports:** `premier league`, `player Erling Haaland`, NHL, F1, Chess\n• **Global Knowledge:** Universal Wikipedia, Weather, Crypto, Dictionary, SpaceX" };
+    return { text: "**Liquid AI v7.0 — 500-Website Omni-Registry + AI OS:**\n• **Slash Commands (`/`):** `/summarize`, `/quiz`, `/focus sounds`, `/play trivia`, `/roll d20`, `/flip a coin`\n• **Mini-Apps:** `pomodoro`, `todo`, `flashcards: Q = A | Q2 = A2`, `graph x^2 - 4`, `run js: 2+2`\n• **Visual Cards:** `show me Erling Haaland` or `show me Tokyo`\n• **Soccer & Global Intel:** `premier league`, `player Erling Haaland`, Weather, Crypto, Wikipedia" };
   }
 
   var clean = query
@@ -346,7 +471,6 @@ async function searchWeb500(query) {
   }
   return null;
 }
-
 function drawMessage(text, who, wType, wArg, imgUrl) {
   var row = document.createElement("div");
   row.className = "msg " + who;
@@ -370,6 +494,14 @@ function drawMessage(text, who, wType, wArg, imgUrl) {
   if (wType === "pomodoro") renderPomodoroWidget(bub);
   if (wType === "todo") renderTodoWidget(bub);
   if (wType === "flashcards") renderFlashcardsWidget(bub, wArg);
+  if (wType === "audio") renderAudioWidget(bub);
+  if (wType === "trivia") renderTriviaWidget(bub);
+  if (wType === "dice") {
+    var badge = document.createElement("div");
+    badge.className = "dice-badge";
+    badge.textContent = wArg;
+    bub.appendChild(badge);
+  }
 
   row.appendChild(bub);
   chatStream.appendChild(row);
@@ -377,20 +509,45 @@ function drawMessage(text, who, wType, wArg, imgUrl) {
   return bub;
 }
 
+function deleteThread(id) {
+  state.threads = state.threads.filter(function(t) { return t.id !== id; });
+  if (state.threads.length === 0) {
+    state.threads.push({ id: "t" + Date.now(), title: "General AI Chat", msgs: new Array() });
+  }
+  if (state.activeId === id) state.activeId = state.threads.at(0).id;
+  saveState();
+  loadActiveThread();
+}
+
 function renderSidebar() {
   var list = document.getElementById("threadList");
   list.innerHTML = "";
   state.threads.forEach(function(th) {
+    var row = document.createElement("div");
+    row.className = "thread-row" + (th.id === state.activeId ? " active" : "");
+
     var btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "thread-item" + (th.id === state.activeId ? " active" : "");
+    btn.className = "thread-title-btn";
     btn.textContent = th.title;
     btn.onclick = function() {
       state.activeId = th.id;
       saveState();
       loadActiveThread();
     };
-    list.appendChild(btn);
+
+    var delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "thread-del-btn";
+    delBtn.textContent = "×";
+    delBtn.onclick = function(e) {
+      e.stopPropagation();
+      deleteThread(th.id);
+    };
+
+    row.appendChild(btn);
+    row.appendChild(delBtn);
+    list.appendChild(row);
   });
 }
 
@@ -398,7 +555,7 @@ function loadActiveThread() {
   chatStream.innerHTML = "";
   var th = getActiveThread();
   if (!th.msgs.length) {
-    drawMessage("Welcome to **Liquid AI v6.0**! Try **Image Card**, **Pomodoro**, **To-Do App**, **Flashcards**, **Graph x² - 4**, or **Run JS** below.", "bot");
+    drawMessage("Welcome to **Liquid AI v7.0**! Type **`/`** for commands, or click **Play Trivia**, **Focus Audio**, **Pomodoro**, **Flashcards**, or **Image Card**.", "bot");
   } else {
     th.msgs.forEach(function(m) {
       drawMessage(m.text, m.who, m.wType, m.wArg, m.img);
@@ -407,24 +564,83 @@ function loadActiveThread() {
   renderSidebar();
 }
 
-async function handleSend(text) {
-  if (!text.trim()) return;
+async function handleSend(rawText) {
+  var cleanInput = rawText.trim();
+  if (!cleanInput) return;
+
   var th = getActiveThread();
-  if (th.title === "General AI Chat") th.title = text.slice(0, 22);
-  th.msgs.push({ who: "user", text: text });
-  drawMessage(text, "user");
+  if (th.title === "General AI Chat") th.title = cleanInput.slice(0, 22);
+  th.msgs.push({ who: "user", text: cleanInput });
+  drawMessage(cleanInput, "user");
   renderSidebar();
 
-  var low = text.toLowerCase().trim();
+  var norm = cleanInput.indexOf("/") === 0 ? cleanInput.slice(1) : cleanInput;
+  var low = norm.toLowerCase();
+
+  if (low === "help" || low === "commands") {
+    var hTxt = "**Liquid AI v7.0 Slash Commands & Shortcuts:**\n• `/summarize [paste notes]` — Extracts 3 key bullet points & reading time\n• `/quiz [paste notes]` — Generates a quick study check\n• `/focus sounds` — Web Audio Rain & 174Hz Focus synthesizer\n• `/play trivia` | `/roll d20` | `/flip a coin`\n• **Shortcuts:** `Ctrl/Cmd + K` (New Chat) | `Ctrl/Cmd + /` (Toggle Sidebar)";
+    th.msgs.push({ who: "bot", text: hTxt });
+    saveState();
+    drawMessage(hTxt, "bot");
+    return;
+  }
+
+  if (low.indexOf("summarize ") === 0 || low.indexOf("summarize:") === 0) {
+    var body = norm.slice(10).trim();
+    var sents = body.split(".").map(function(s) { return s.trim(); }).filter(Boolean);
+    var words = body.split(" ").filter(Boolean).length;
+    var bullets = sents.slice(0, 3).map(function(s) { return "• " + s + "."; }).join("\n");
+    var sumReply = "**Smart Summary (" + words + " words • ~" + Math.max(1, Math.ceil(words / 200)) + " min read):**\n" + (bullets || "• " + body);
+    th.msgs.push({ who: "bot", text: sumReply });
+    saveState();
+    drawMessage(sumReply, "bot");
+    return;
+  }
+
+  if (low.indexOf("quiz ") === 0 || low.indexOf("quiz:") === 0) {
+    var topicTxt = norm.slice(5).trim();
+    var qReply = "**Study Check:** Based on *" + topicTxt.slice(0, 60) + "...*, explain the main cause and outcome in your own words!";
+    th.msgs.push({ who: "bot", text: qReply });
+    saveState();
+    drawMessage(qReply, "bot");
+    return;
+  }
+
+  if (low.indexOf("focus sound") !== -1) {
+    var aTxt = "**Ambient Focus Soundscape:**";
+    th.msgs.push({ who: "bot", text: aTxt, wType: "audio" });
+    saveState();
+    drawMessage(aTxt, "bot", "audio");
+    return;
+  }
+
+  if (low.indexOf("play trivia") !== -1) {
+    var trTxt = "**Live Trivia Arena:**";
+    th.msgs.push({ who: "bot", text: trTxt, wType: "trivia" });
+    saveState();
+    drawMessage(trTxt, "bot", "trivia");
+    return;
+  }
+
+  if (low.indexOf("roll d20") !== -1 || low.indexOf("flip a coin") !== -1) {
+    var isCoin = low.indexOf("coin") !== -1;
+    var resVal = isCoin ? (Math.random() < 0.5 ? "HEADS" : "TAILS") : ("D20 ROLL: " + (Math.floor(Math.random() * 20) + 1));
+    var dTxt = isCoin ? "**3D Coin Flip:**" : "**20-Sided Die Roll:**";
+    th.msgs.push({ who: "bot", text: dTxt, wType: "dice", wArg: resVal });
+    saveState();
+    drawMessage(dTxt, "bot", "dice", resVal);
+    return;
+  }
 
   if (low.indexOf("graph ") === 0) {
-    var fn = text.slice(6).trim();
+    var fn = norm.slice(6).trim();
     var gText = "**Interactive Graph:** `y = " + fn + "`";
     th.msgs.push({ who: "bot", text: gText, wType: "graph", wArg: fn });
     saveState();
     drawMessage(gText, "bot", "graph", fn);
     return;
   }
+
   if (low.indexOf("pomodoro") !== -1) {
     var pText = "**Pomodoro Focus Timer:**";
     th.msgs.push({ who: "bot", text: pText, wType: "pomodoro" });
@@ -432,6 +648,7 @@ async function handleSend(text) {
     drawMessage(pText, "bot", "pomodoro");
     return;
   }
+
   if (low.indexOf("todo") !== -1 || low.indexOf("to-do") !== -1) {
     var tText = "**Persistent Task Manager:**";
     th.msgs.push({ who: "bot", text: tText, wType: "todo" });
@@ -439,16 +656,18 @@ async function handleSend(text) {
     drawMessage(tText, "bot", "todo");
     return;
   }
+
   if (low.indexOf("flashcards:") === 0) {
-    var cardsRaw = text.slice(11).trim();
+    var cardsRaw = norm.slice(11).trim();
     var fText = "**Study Flashcards Deck:**";
     th.msgs.push({ who: "bot", text: fText, wType: "flashcards", wArg: cardsRaw });
     saveState();
     drawMessage(fText, "bot", "flashcards", cardsRaw);
     return;
   }
+
   if (low.indexOf("run js:") === 0) {
-    var codeStr = text.slice(7).trim();
+    var codeStr = norm.slice(7).trim();
     var out = "";
     try { out = String(Function('"use strict"; return (' + codeStr + ")")()); }
     catch (err) { out = "Error: " + err.message; }
@@ -459,8 +678,8 @@ async function handleSend(text) {
     return;
   }
 
-  var botBub = drawMessage("Scanning 500 live websites & visual cards...", "bot");
-  var mathAns = solveLocalMath(text);
+  var botBub = drawMessage("Scanning 500 live websites & neural core...", "bot");
+  var mathAns = solveLocalMath(norm);
   if (mathAns) {
     th.msgs.push({ who: "bot", text: mathAns });
     saveState();
@@ -470,25 +689,72 @@ async function handleSend(text) {
     return;
   }
 
-  var webRes = await searchWeb500(text);
-var finalText = webRes ? webRes.text : "Try show me Erling Haaland, pomodoro, todo, flashcards: Q = A | Q2 = A2, or graph x^2 - 4.";
-var finalImg = webRes ? webRes.img : null;
-th.msgs.push({ who: "bot", text: finalText, img: finalImg });
-saveState();
-botBub.parentNode.remove();
-drawMessage(finalText, "bot", null, null, finalImg);
-speakText(finalText);
+  var webRes = await searchWeb500(norm);
+  var finalText = webRes ? webRes.text : "Type `/` for commands, or try `show me Erling Haaland`, `play trivia`, `focus sounds`, or `graph x^2 - 4`.";
+  var finalImg = webRes ? webRes.img : null;
+
+  th.msgs.push({ who: "bot", text: finalText, img: finalImg });
+  saveState();
+  botBub.parentNode.remove();
+  drawMessage(finalText, "bot", null, null, finalImg);
+  speakText(finalText);
 }
+
 chatForm.onsubmit = function(e) {
-e.preventDefault();
-var val = userInput.value;
-userInput.value = "";
-handleSend(val);
+  e.preventDefault();
+  var val = userInput.value;
+  userInput.value = "";
+  handleSend(val);
 };
+
 document.getElementById("quickBar").onclick = function(e) {
-if (e.target.tagName === "BUTTON") handleSend(e.target.getAttribute("data-q"));
+  if (e.target.tagName === "BUTTON") handleSend(e.target.getAttribute("data-q"));
 };
-// Custom Glass Tint Switcher
+
+// Slash Command Menu & Shortcuts
+(function initSlashUI() {
+  var cmds = new Array(
+    { cmd: "/summarize ", desc: "Summarize pasted notes" },
+    { cmd: "/quiz ", desc: "Create study check from notes" },
+    { cmd: "/focus sounds", desc: "Play rain or 174Hz audio" },
+    { cmd: "/play trivia", desc: "Play live trivia game" },
+    { cmd: "/roll d20", desc: "Roll 20-sided die" },
+    { cmd: "/flip a coin", desc: "Flip a 3D coin" },
+    { cmd: "/graph x^2 - 4", desc: "Plot live math graph" },
+    { cmd: "/pomodoro", desc: "Launch 25-min timer" },
+    { cmd: "/todo", desc: "Open task checklist" }
+  );
+  var chatMain = document.querySelector(".chat-main");
+  if (!chatMain) return;
+  chatMain.style.position = "relative";
+  var menu = document.createElement("div");
+  menu.className = "slash-menu";
+  chatMain.appendChild(menu);
+
+  userInput.addEventListener("input", function() {
+    var v = userInput.value.trim().toLowerCase();
+    if (v.indexOf("/") === 0 && v.indexOf(" ") === -1) {
+      menu.innerHTML = "";
+      var matches = cmds.filter(function(c) { return c.cmd.indexOf(v) === 0 || v === "/"; });
+      matches.forEach(function(c) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "slash-item";
+        b.innerHTML = "<strong>" + c.cmd + "</strong><span>" + c.desc + "</span>";
+        b.onclick = function() { userInput.value = c.cmd; menu.classList.remove("open"); userInput.focus(); };
+        menu.appendChild(b);
+      });
+      menu.classList.toggle("open", matches.length > 0);
+    } else {
+      menu.classList.remove("open");
+}
+});
+document.addEventListener("keydown", function(e) {
+if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); createNewThread(); }
+if ((e.ctrlKey || e.metaKey) && e.key === "/") { e.preventDefault(); document.getElementById("chatSidebar").classList.toggle("hidden"); }
+});
+})();
+// Glass Tints, Voice, Export, Threads, Dark Mode & Update Log
 var tints = new Array(
 { cls: "", label: "Tint: Sapphire" },
 { cls: "tint-emerald", label: "Tint: Emerald" },
@@ -503,26 +769,14 @@ if (cur.cls) document.body.classList.add(cur.cls);
 this.textContent = cur.label;
 saveState();
 };
-// Voice Input & Output
 var micBtn = document.getElementById("micBtn");
 var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SpeechRec) {
 var rec = new SpeechRec();
 rec.lang = "en-US";
-micBtn.onclick = function() {
-micBtn.classList.add("listening");
-micBtn.textContent = "Listening...";
-rec.start();
-};
-rec.onresult = function(e) {
-micBtn.classList.remove("listening");
-micBtn.textContent = "Mic";
-handleSend(e.results[0][0].transcript);
-};
-rec.onerror = function() {
-micBtn.classList.remove("listening");
-micBtn.textContent = "Mic";
-};
+micBtn.onclick = function() { micBtn.classList.add("listening"); micBtn.textContent = "Listening..."; rec.start(); };
+rec.onresult = function(e) { micBtn.classList.remove("listening"); micBtn.textContent = "Mic"; handleSend(e.results[0][0].transcript); };
+rec.onerror = function() { micBtn.classList.remove("listening"); micBtn.textContent = "Mic"; };
 }
 document.getElementById("voiceOutBtn").onclick = function() {
 voiceEnabled = !voiceEnabled;
@@ -532,10 +786,9 @@ this.classList.toggle("active", voiceEnabled);
 document.getElementById("exportBtn").onclick = function() {
 var th = getActiveThread();
 var lines = th.msgs.map(function(m) { return "[" + m.who.toUpperCase() + "] " + m.text; }).join("\n\n");
-var blob = new Blob([lines || "Empty chat"], { type: "text/plain" });
 var a = document.createElement("a");
-a.href = URL.createObjectURL(blob);
-a.download = "Liquid-AI-v6.txt";
+a.href = URL.createObjectURL(new Blob([lines || "Empty chat"], { type: "text/plain" }));
+a.download = "Liquid-AI-v7.txt";
 a.click();
 };
 function createNewThread() {
@@ -547,9 +800,7 @@ loadActiveThread();
 }
 document.getElementById("newThreadBtn").onclick = createNewThread;
 document.getElementById("clearBtn").onclick = createNewThread;
-document.getElementById("sidebarBtn").onclick = function() {
-document.getElementById("chatSidebar").classList.toggle("hidden");
-};
+document.getElementById("sidebarBtn").onclick = function() { document.getElementById("chatSidebar").classList.toggle("hidden"); };
 document.getElementById("themeBtn").onclick = function() {
 var dark = document.body.classList.toggle("dark-mode");
 document.documentElement.classList.toggle("dark-mode", dark);
@@ -563,7 +814,8 @@ liquidShell.style.transform = "rotateX(" + rx.toFixed(2) + "deg) rotateY(" + ry.
 var updatesModal = document.getElementById("updatesModal");
 var changelogList = document.getElementById("changelogList");
 var releases = new Array(
-{ ver: "v6.0 • CURRENT", name: "AI OS Mini-Apps, Visual Cards, Glass Tints & PWA", desc: "Added live image cards, Custom Glass Tints (Sapphire, Emerald, Crimson, Gold), Pomodoro Focus Timer, To-Do Checklist, Flip Flashcards, JS Sandbox, and PWA manifest." },
+{ ver: "v7.0 • CURRENT", name: "Slash Commands (/), Smart Summarizer, Trivia & Focus Audio", desc: "Added / autocomplete menu, Ctrl+K / Ctrl+/ shortcuts, paste-to-summarize notes, live OpenTriviaDB game, d20/coin RNG, and Web Audio rain/focus synthesizer." },
+{ ver: "v6.0", name: "AI OS Mini-Apps, Visual Cards, Glass Tints & PWA", desc: "Added live image cards, Custom Glass Tints, Pomodoro Timer, To-Do Checklist, Flip Flashcards, and JS Sandbox." },
 { ver: "v5.0", name: "Voice Assistant, Graphing Calculator & Multi-Chat", desc: "Added Mic voice input, Text-to-Speech, HTML5 graphing canvas, and multi-thread sidebar." },
 { ver: "v4.51", name: "500-Website Omni-Registry & Exact Athlete Matching", desc: "Scaled to 500 live web APIs with direct-slug athlete matching." },
 { ver: "v2.0", name: "Apple Liquid Glass UI & 50 Live APIs", desc: "Introduced 3D Liquid Glass refraction, Dark/Light mode, and sticky input bar." },
@@ -589,49 +841,3 @@ document.getElementById("closeModalBtn").onclick = function() { updatesModal.cla
 updatesModal.onclick = function(e) { if (e.target === updatesModal) updatesModal.classList.remove("open"); };
 document.addEventListener("keydown", function(e) { if (e.key === "Escape") updatesModal.classList.remove("open"); });
 loadActiveThread();
-function deleteThread(id) {
-  state.threads = state.threads.filter(function(t) { return t.id !== id; });
-  if (state.threads.length === 0) {
-    state.threads.push({ id: "t" + Date.now(), title: "General AI Chat", msgs: new Array() });
-  }
-  if (state.activeId === id) {
-    state.activeId = state.threads.at(0).id;
-  }
-  saveState();
-  loadActiveThread();
-}
-
-function renderSidebar() {
-  var list = document.getElementById("threadList");
-  list.innerHTML = "";
-  state.threads.forEach(function(th) {
-    var row = document.createElement("div");
-    row.className = "thread-row" + (th.id === state.activeId ? " active" : "");
-
-    var btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "thread-title-btn";
-    btn.textContent = th.title;
-    btn.onclick = function() {
-      state.activeId = th.id;
-      saveState();
-      loadActiveThread();
-    };
-
-    var delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.className = "thread-del-btn";
-    delBtn.title = "Delete Chat";
-    delBtn.textContent = "×";
-    delBtn.onclick = function(e) {
-      e.stopPropagation();
-      deleteThread(th.id);
-    };
-
-    row.appendChild(btn);
-    row.appendChild(delBtn);
-    list.appendChild(row);
-  });
-}
-
-renderSidebar();
