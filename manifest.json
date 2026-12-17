@@ -1,10 +1,10 @@
 {
-  "name": "Liquid AI v7.0",
+  "name": "Liquid AI",
   "short_name": "Liquid AI",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#020617",
-  "theme_color": "#2563eb",
+  "background_color": "#0b0f19",
+  "theme_color": "#007aff",
   "icons": [
     {
       "src": "https://flaticon.com",
