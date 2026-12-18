@@ -1,9 +1,17 @@
 {
   "name": "Liquid AI — Personal Intelligence Workspace",
   "short_name": "Liquid AI",
-  "version": "8.21",
+  "version": "8.50",
   "start_url": "index.html",
   "display": "standalone",
   "background_color": "#eff6ff",
-  "theme_color": "#0071e3"
-}
+  "theme_color": "#0071e3",
+  "icons": [
+  {
+    "src": "icon.png",
+    "sizes": "512x512",
+    "type": "image/png",
+    "purpose": "any maskable"
+  }
+]
+
