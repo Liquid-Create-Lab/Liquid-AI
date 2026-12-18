@@ -2,27 +2,52 @@ var chatStream = document.getElementById("chatStream");
 var chatForm = document.getElementById("chatForm");
 var userInput = document.getElementById("userInput");
 var voiceEnabled = false;
-var lastDeepExtract = null;
 var lastSubjectTitle = null;
-var uploadedFileCache = null;
+var lastDeepExtract = null;
+var uploadedDoc = null;
 var neuralActive = false;
+var gpuQuality = "Ultra";
 
 var state = {
+  currentUser: null,
+  users: {},
   pins: new Array(),
   personaIdx: 0,
   tintIdx: 0,
+  darkMode: false,
+  gpuQuality: "Ultra",
+  neuralActive: false,
+  voiceEnabled: false,
   xmas: false,
   activeId: "t1",
   threads: new Array({ id: "t1", title: "Untitled Session", msgs: new Array() })
 };
 
 try {
-  var saved = localStorage.getItem("liquid_ai_v803_max");
+  var saved = localStorage.getItem("liquid_ai_v821_full");
   if (saved) state = Object.assign(state, JSON.parse(saved));
 } catch (e) {}
 
+function getUserPrefsSnapshot() {
+  return {
+    personaIdx: state.personaIdx || 0,
+    tintIdx: state.tintIdx || 0,
+    darkMode: Boolean(state.darkMode),
+    gpuQuality: state.gpuQuality || "Ultra",
+    neuralActive: Boolean(state.neuralActive),
+    voiceEnabled: Boolean(state.voiceEnabled),
+    xmas: Boolean(state.xmas)
+  };
+}
+
 function saveState() {
-  try { localStorage.setItem("liquid_ai_v803_max", JSON.stringify(state)); } catch (e) {}
+  if (state.currentUser && state.users[state.currentUser]) {
+    state.users[state.currentUser].threads = state.threads;
+    state.users[state.currentUser].pins = state.pins;
+    state.users[state.currentUser].activeId = state.activeId;
+    state.users[state.currentUser].prefs = getUserPrefsSnapshot();
+  }
+  try { localStorage.setItem("liquid_ai_v821_full", JSON.stringify(state)); } catch (e) {}
 }
 
 function getActiveThread() {
@@ -55,310 +80,207 @@ var personas = new Array(
   { label: "Step-by-Step", prefix: "Step-by-Step Reasoning:\n\n" }
 );
 
-function speakText(text) {
-  if (!voiceEnabled || !("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
-  var clean = text.split("*").join("").split("`").join("");
-  window.speechSynthesis.speak(new SpeechSynthesisUtterance(clean.slice(0, 320)));
+function applyUserPrefs(prefs) {
+  prefs = prefs || {};
+  state.personaIdx = prefs.personaIdx || 0;
+  state.tintIdx = prefs.tintIdx || 0;
+  state.darkMode = Boolean(prefs.darkMode);
+  state.gpuQuality = prefs.gpuQuality || "Ultra";
+  state.neuralActive = Boolean(prefs.neuralActive);
+  state.voiceEnabled = Boolean(prefs.voiceEnabled);
+  state.xmas = Boolean(prefs.xmas);
+
+  gpuQuality = state.gpuQuality;
+  neuralActive = state.neuralActive;
+  voiceEnabled = state.voiceEnabled;
+
+  document.body.classList.toggle("dark-mode", state.darkMode);
+  document.documentElement.classList.toggle("dark-mode", state.darkMode);
+  var themeBtn = document.getElementById("themeBtn");
+  if (themeBtn) themeBtn.textContent = state.darkMode ? "Dark" : "Light";
+
+  document.body.classList.remove("tint-glacier", "tint-sand");
+  var tintsList = new Array({ cls: "", label: "Studio Neutral" }, { cls: "tint-glacier", label: "Glacier Mist" }, { cls: "tint-sand", label: "Warm Sand" });
+  var curTint = tintsList.at(state.tintIdx) || tintsList.at(0);
+  if (curTint.cls) document.body.classList.add(curTint.cls);
+  var gtBtn = document.getElementById("glassThemeBtn");
+  if (gtBtn) gtBtn.textContent = curTint.label;
+
+  var pBtn = document.getElementById("personaBtn");
+  if (pBtn) pBtn.textContent = personas.at(state.personaIdx).label;
+
+  var gpuBtn = document.getElementById("gpuBtn");
+  if (gpuBtn) { gpuBtn.textContent = gpuQuality; gpuBtn.classList.toggle("active", gpuQuality !== "Eco"); }
+
+  var neuralBtn = document.getElementById("neuralBtn");
+  if (neuralBtn) { neuralBtn.textContent = neuralActive ? "On (Hybrid)" : "Off"; neuralBtn.classList.toggle("active", neuralActive); }
+
+  var voBtn = document.getElementById("voiceOutBtn");
+  if (voBtn) { voBtn.textContent = voiceEnabled ? "On" : "Off"; voBtn.classList.toggle("active", voiceEnabled); }
+
+  if (typeof applyXmas === "function") applyXmas(state.xmas);
 }
 
 /* =========================================================
-   1. STEM, STATISTICS, GEOMETRY, PHYSICS & CALCULUS ENGINE
+   1. PER-USER ACCOUNTS PROFILE + $0.00 FOUNDER MEMBERSHIP
    ========================================================= */
-function factorial(n) {
-  n = Math.floor(n);
-  if (n < 0) return NaN;
-  if (n === 0 || n === 1) return 1;
-  if (n > 170) return Infinity;
-  var res = 1;
-  for (var i = 2; i <= n; i++) res *= i;
-  return res;
-}
+var authMode = "signin";
 
-function nCr(n, r) {
-  if (r < 0 || r > n) return 0;
-  return factorial(n) / (factorial(r) * factorial(n - r));
-}
+function initAuthAndPlans() {
+  var planBtn = document.getElementById("planBtn");
+  var accountBtn = document.getElementById("accountBtn");
+  if (!planBtn || !accountBtn) return;
 
-function differentiatePolynomial(polyStr) {
-  var normalized = polyStr.split(" ").join("").split("-").join("+-");
-  var rawTerms = normalized.split("+").filter(function(t) { return t.length > 0; });
-  var derivTerms = new Array();
-
-  for (var i = 0; i < rawTerms.length; i++) {
-    var term = rawTerms.at(i);
-    if (term.indexOf("x") === -1) continue;
-    var parts = term.split("x");
-    var coefStr = parts.at(0);
-    var coef = (coefStr === "" || coefStr === "+") ? 1 : (coefStr === "-" ? -1 : parseFloat(coefStr));
-    var exp = 1;
-    if (parts.at(1) && parts.at(1).indexOf("^") === 0) {
-      exp = parseFloat(parts.at(1).slice(1));
-    }
-    if (isNaN(coef) || isNaN(exp)) return null;
-    var newCoef = Number((coef * exp).toFixed(6));
-    var newExp = Number((exp - 1).toFixed(6));
-    if (newCoef === 0) continue;
-
-    var piece = "";
-    if (newExp === 0) piece = String(newCoef);
-    else if (newExp === 1) piece = (newCoef === 1 ? "" : (newCoef === -1 ? "-" : newCoef)) + "x";
-    else piece = (newCoef === 1 ? "" : (newCoef === -1 ? "-" : newCoef)) + "x^" + newExp;
-    derivTerms.push(piece);
-  }
-
-  if (!derivTerms.length) return "0";
-  return derivTerms.join(" + ").split("+ -").join("- ");
-}
-
-function solveLocalMath(input) {
-  var low = input.toLowerCase().trim();
-
-  if (/(mean|average|median|std dev|standard deviation|variance)\s+of\s+/i.test(low)) {
-    var numMatches = low.match(/-?\d+(?:\.\d+)?/g);
-    if (numMatches && numMatches.length >= 2) {
-      var nums = numMatches.map(Number).sort(function(a, b) { return a - b; });
-      var count = nums.length;
-      var sum = nums.reduce(function(acc, v) { return acc + v; }, 0);
-      var mean = sum / count;
-      var mid = Math.floor(count / 2);
-      var median = count % 2 !== 0 ? nums.at(mid) : (nums.at(mid - 1) + nums.at(mid)) / 2;
-      var variance = nums.reduce(function(acc, v) { return acc + Math.pow(v - mean, 2); }, 0) / count;
-      var stdDev = Math.sqrt(variance);
-      return "**Statistical Analysis (`n = " + count + "`):**\n• **Sorted:** `" + nums.join(", ") + "`\n• **Mean:** `" + Number(mean.toFixed(4)) + "`\n• **Median:** `" + Number(median.toFixed(4)) + "`\n• **Std Dev (`σ`):** `" + Number(stdDev.toFixed(4)) + "`\n• **Variance (`σ²`):** `" + Number(variance.toFixed(4)) + "`";
+  function refreshAuthLabel() {
+    if (state.currentUser && state.users[state.currentUser]) {
+      accountBtn.textContent = state.users[state.currentUser].name;
+      accountBtn.classList.add("active");
+    } else {
+      accountBtn.textContent = "Sign In";
+      accountBtn.classList.remove("active");
     }
   }
 
-  var circleMatch = low.match(/(?:area|circumference)\s+of\s+(?:a\s+)?circle\s+(?:with\s+)?(?:radius|r)\s*=?\s*(\d+(?:\.\d+)?)/);
-  if (circleMatch) {
-    var r = parseFloat(circleMatch.at(1));
-    return "**Circle Geometry (`r = " + r + "`):**\n• **Area (`πr²`):** `" + (Math.PI * r * r).toFixed(4) + "`\n• **Circumference (`2πr`):** `" + (2 * Math.PI * r).toFixed(4) + "`";
-  }
-  var sphereMatch = low.match(/(?:volume|surface area)\s+of\s+(?:a\s+)?sphere\s+(?:with\s+)?(?:radius|r)\s*=?\s*(\d+(?:\.\d+)?)/);
-  if (sphereMatch) {
-    var rs = parseFloat(sphereMatch.at(1));
-    return "**Sphere Geometry (`r = " + rs + "`):**\n• **Volume (`4/3 πr³`):** `" + ((4 / 3) * Math.PI * Math.pow(rs, 3)).toFixed(4) + "`\n• **Surface Area (`4πr²`):** `" + (4 * Math.PI * rs * rs).toFixed(4) + "`";
-  }
+  var planModal = document.createElement("div");
+  planModal.className = "sheet-backdrop";
+  planModal.innerHTML =
+    '<div class="sheet-panel" style="max-width:410px;">' +
+      '<div class="sheet-header"><h2>Membership Plans</h2><button type="button" id="closePlanBtn" class="sheet-close">&times;</button></div>' +
+      '<div class="sheet-content">' +
+        '<div class="rel-card" style="border:1.5px solid var(--accent);">' +
+          '<div class="rel-badge">ACTIVE TIER • FREE FOREVER</div>' +
+          '<h3 style="font-size:1.15rem;margin:6px 0;">Liquid Founder Unlimited — $0.00 / mo</h3>' +
+          '<p style="margin:6px 0 12px;">All settings, chats, pins, TF-IDF document Q&A, Periodic Table, Grapher, GPU Ray-Tracing, and Studio Art synced per user at $0.00.</p>' +
+          '<button type="button" id="claimPlanBtn" class="tb-pill active" style="width:100%;padding:9px;">Active ($0.00 / mo)</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(planModal);
 
-  var ohmMatch = low.match(/ohm'?s?\s*law\s+(\d+(?:\.\d+)?)\s*v\s+(\d+(?:\.\d+)?)\s*a/);
-  if (ohmMatch) {
-    var volts = parseFloat(ohmMatch.at(1)), amps = parseFloat(ohmMatch.at(2));
-    return "**Tesla Electrical Analysis (`V = IR`, `P = VI`):**\n• **Resistance (`R`):** `" + Number((volts / amps).toFixed(4)) + " Ω`\n• **Power (`P`):** `" + Number((volts * amps).toFixed(4)) + " W`";
-  }
-  if (low.indexOf("e=mc2") !== -1 || low.indexOf("e = mc^2") !== -1 || low.indexOf("mass energy") !== -1) {
-    return "**Einstein Mass–Energy (`E = mc²`):** `1 kg = 8.98755 × 10¹⁶ Joules` (`c = 299,792,458 m/s`)";
-  }
-  if (low.indexOf("speed of light") !== -1) return "**Speed of Light (`c`):** `299,792,458 m/s`";
-  if (low.indexOf("planck") !== -1) return "**Planck's Constant (`h`):** `6.62607015 × 10⁻³⁴ J⋅s`";
+  var authModal = document.createElement("div");
+  authModal.className = "sheet-backdrop";
+  authModal.innerHTML =
+    '<div class="sheet-panel" style="max-width:410px;">' +
+      '<div class="sheet-header"><h2 id="authTitle">Account Profile</h2><button type="button" id="closeAuthBtn" class="sheet-close">&times;</button></div>' +
+      '<div class="sheet-content">' +
+        '<div id="authLoggedBox" style="display:none;">' +
+          '<div class="profile-hero">' +
+            '<div class="profile-avatar" id="profAvatar">L</div>' +
+            '<div><strong id="profNameDisplay" style="font-size:1rem;display:block;">User</strong><span id="profEmailDisplay" style="font-size:0.78rem;color:var(--ink-2);">user@liquid.ai</span></div>' +
+          '</div>' +
+          '<div class="profile-stats">' +
+            '<div class="stat-box"><strong id="statSessions">1</strong><span>Sessions</span></div>' +
+            '<div class="stat-box"><strong id="statMsgs">0</strong><span>Messages</span></div>' +
+            '<div class="stat-box"><strong id="statPins">0</strong><span>Pinned</span></div>' +
+          '</div>' +
+          '<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">' +
+            '<input type="text" id="profEditName" placeholder="Display Name" style="padding:8px 11px;border-radius:10px;border:1px solid var(--subtle-line);background:var(--glass-card);color:var(--ink-1);" />' +
+            '<input type="text" id="profEditBio" placeholder="Workspace Bio / Role" style="padding:8px 11px;border-radius:10px;border:1px solid var(--subtle-line);background:var(--glass-card);color:var(--ink-1);" />' +
+            '<button type="button" id="saveProfileBtn" class="tb-pill active" style="padding:8px;">Save Profile</button>' +
+          '</div>' +
+          '<button type="button" id="signOutBtn" class="tb-pill" style="width:100%;">Sign Out</button>' +
+        '</div>' +
+        '<form id="authForm" style="display:flex;flex-direction:column;gap:10px;">' +
+          '<input type="text" id="authNameInput" placeholder="Display Name" style="display:none;padding:9px 12px;border-radius:10px;border:1px solid var(--subtle-line);background:var(--glass-card);color:var(--ink-1);" />' +
+          '<input type="email" id="authEmailInput" placeholder="Email address" required style="padding:9px 12px;border-radius:10px;border:1px solid var(--subtle-line);background:var(--glass-card);color:var(--ink-1);" />' +
+          '<input type="password" id="authPassInput" placeholder="Password" required style="padding:9px 12px;border-radius:10px;border:1px solid var(--subtle-line);background:var(--glass-card);color:var(--ink-1);" />' +
+          '<div id="authError" style="color:#ef4444;font-size:0.78rem;"></div>' +
+          '<button type="submit" class="tb-pill active" style="padding:9px;">Continue</button>' +
+          '<button type="button" id="toggleAuthModeBtn" class="pop-action" style="text-align:center;">Need an account? Sign Up</button>' +
+        '</form>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(authModal);
 
-  var derivMatch = low.match(/^(?:what is the |find the )?(?:derivative of|differentiate|d\/dx)\s*\(?([0-9x+^.\s-]+)\)?(?:\?)?$/);
-  if (derivMatch) {
-    var exprD = derivMatch.at(1).trim();
-    var resD = differentiatePolynomial(exprD);
-    if (resD !== null) return "**Symbolic Derivative (`d/dx`):** `f'(x) = " + resD + "`";
-  }
+  planBtn.onclick = function() { planModal.classList.add("open"); };
+  document.getElementById("closePlanBtn").onclick = function() { planModal.classList.remove("open"); };
+  planModal.onclick = function(e) { if (e.target === planModal) planModal.classList.remove("open"); };
+  document.getElementById("claimPlanBtn").onclick = function() { this.textContent = "Verified Active ($0.00)"; };
 
-  var intMatch = low.match(/^integrate\s+([0-9x+*/^().\s-]+)\s+from\s+(-?\d+(?:\.\d+)?)\s+to\s+(-?\d+(?:\.\d+)?)$/);
-  if (intMatch) {
-    var fnStr = intMatch.at(1).replace(/(\d)\s*x/g, "$1*x").split("^").join("**");
-    var aLim = parseFloat(intMatch.at(2)), bLim = parseFloat(intMatch.at(3));
-    try {
-      var fn = Function("x", '"use strict"; return (' + fnStr + ");");
-      var nSteps = 1000, h = (bLim - aLim) / nSteps, sum = fn(aLim) + fn(bLim);
-      for (var s = 1; s < nSteps; s++) sum += (s % 2 === 0 ? 2 : 4) * fn(aLim + s * h);
-      var area = (h / 3) * sum;
-      if (isFinite(area)) return "**Definite Integral:** `" + Number(area.toFixed(6)) + "`";
-    } catch (e) {}
-  }
-
-  var factMatch = low.match(/^(?:what is |calculate |find )?(?:the )?(?:factorial of (\d+)|(\d+)\s*(?:factorial|!))(?:\?)?$/);
-  if (factMatch) {
-    var num = parseInt(factMatch.at(1) || factMatch.at(2), 10);
-    return "**Factorial:** `" + num + "! = " + factorial(num).toLocaleString() + "`";
-  }
-  var combMatch = low.match(/(\d+)\s*(?:choose|ncr|c)\s*(\d+)/);
-  if (combMatch) {
-    var cn = parseInt(combMatch.at(1), 10), cr = parseInt(combMatch.at(2), 10);
-    return "**Combinations (`" + cn + "C" + cr + "`):** `" + Math.round(nCr(cn, cr)).toLocaleString() + "`";
-  }
-
-  var cleanMath = low
-    .replace(/(what is x|find x|solve for x|solve|calculate|compute|evaluate|what is|math:|\?)/gi, "")
-    .split("×").join("*").split("÷").join("/").split("^").join("**")
-    .replace(/\bsquare root of\s+(\d+(?:\.\d+)?)/g, "Math.sqrt($1)")
-    .trim();
-
-  if (cleanMath.indexOf("=") !== -1 && cleanMath.indexOf("x") !== -1) {
-    var eqMatch = cleanMath.match(/[0-9x+*/().\s-]+=[0-9x+*/().\s-]+/);
-    if (eqMatch) {
-      var sides = eqMatch.at(0).trim().split("=");
-      if (sides.length === 2) {
-        var prep = function(s) {
-          return s.replace(/(\d)\s*x/g, "$1*x").replace(/x\s*(\d)/g, "x*$1").split(")x").join(")*x").split("x(").join("x*(");
-        };
-        try {
-          var f = Function("x", '"use strict"; return (' + prep(sides.at(0)) + ") - (" + prep(sides.at(1)) + ");");
-          var f0 = f(0), f1 = f(1), fNeg1 = f(-1);
-          var a = (f1 + fNeg1 - 2 * f0) / 2, b = (f1 - fNeg1) / 2, c = f0;
-          if (Math.abs(a) > 1e-10) {
-            var disc = b * b - 4 * a * c;
-            if (disc < 0) {
-              return "**Complex Roots:** `x = " + (-b / (2 * a)).toFixed(4) + " ± " + (Math.sqrt(-disc) / (2 * a)).toFixed(4) + "i`";
-            }
-            return "**Quadratic Roots:** `x = " + Number(((-b + Math.sqrt(disc)) / (2 * a)).toFixed(6)) + "` and `x = " + Number(((-b - Math.sqrt(disc)) / (2 * a)).toFixed(6)) + "`";
-          }
-          if (Math.abs(b) > 1e-10) {
-            return "**Linear Solution:** `x = " + Number((-c / b).toFixed(6)) + "`";
-          }
-        } catch (e) {}
-      }
+  var authForm = document.getElementById("authForm");
+  accountBtn.onclick = function() {
+    var acct = state.currentUser ? state.users[state.currentUser] : null;
+    document.getElementById("authLoggedBox").style.display = acct ? "block" : "none";
+    authForm.style.display = acct ? "none" : "flex";
+    if (acct) {
+      document.getElementById("authTitle").textContent = "Your Liquid Profile";
+      document.getElementById("profAvatar").textContent = (acct.name || "L").charAt(0).toUpperCase();
+      document.getElementById("profNameDisplay").textContent = acct.name + (acct.bio ? " • " + acct.bio : "");
+      document.getElementById("profEmailDisplay").textContent = state.currentUser + " • Founder ($0.00)";
+      document.getElementById("profEditName").value = acct.name || "";
+      document.getElementById("profEditBio").value = acct.bio || "";
+      var totalMsgs = state.threads.reduce(function(sum, t) { return sum + t.msgs.length; }, 0);
+      document.getElementById("statSessions").textContent = String(state.threads.length);
+      document.getElementById("statMsgs").textContent = String(totalMsgs);
+      document.getElementById("statPins").textContent = String(state.pins.length);
+    } else {
+      document.getElementById("authTitle").textContent = authMode === "signup" ? "Create Account" : "Sign In to Liquid AI";
     }
-  }
+    authModal.classList.add("open");
+  };
 
-  var withInlineFact = cleanMath.replace(/(\d+)!/g, function(_, nStr) {
-    return String(factorial(parseInt(nStr, 10)));
-  });
+  document.getElementById("saveProfileBtn").onclick = function() {
+    if (!state.currentUser || !state.users[state.currentUser]) return;
+    var newName = document.getElementById("profEditName").value.trim();
+    var newBio = document.getElementById("profEditBio").value.trim();
+    if (newName) state.users[state.currentUser].name = newName;
+    state.users[state.currentUser].bio = newBio;
+    saveState(); refreshAuthLabel();
+    this.textContent = "Saved!";
+    var self = this;
+    setTimeout(function() { self.textContent = "Save Profile"; }, 1200);
+  };
 
-  var mathExpr = withInlineFact
-    .replace(/(\d)\s*x\s*(\d)/g, "$1*$2")
-    .split("sqrt(").join("Math.sqrt(")
-    .split("sin(").join("Math.sin(")
-    .split("cos(").join("Math.cos(")
-    .split("tan(").join("Math.tan(")
-    .split("log(").join("Math.log10(")
-.split("ln(").join("Math.log(")
-.replace(/\bpi\b/g, "Math.PI")
-.replace(/\be\b/g, "Math.E")
-.trim();
-if (/[0-9]/.test(mathExpr) && /[+*/%-]|Math./.test(mathExpr)) {
-try {
-var ans = Function('"use strict"; return (' + mathExpr + ")")();
-if (typeof ans === "number" && isFinite(ans)) return "Result: " + Number(ans.toFixed(8)) + "";
-} catch (e) {}
+  document.getElementById("closeAuthBtn").onclick = function() { authModal.classList.remove("open"); };
+  authModal.onclick = function(e) { if (e.target === authModal) authModal.classList.remove("open"); };
+
+  document.getElementById("toggleAuthModeBtn").onclick = function() {
+    authMode = authMode === "signin" ? "signup" : "signin";
+    document.getElementById("authTitle").textContent = authMode === "signup" ? "Create Account" : "Sign In to Liquid AI";
+    document.getElementById("authNameInput").style.display = authMode === "signup" ? "block" : "none";
+    this.textContent = authMode === "signup" ? "Already have an account? Sign In" : "Need an account? Sign Up";
+    document.getElementById("authError").textContent = "";
+  };
+
+  document.getElementById("signOutBtn").onclick = function() {
+    saveState();
+    state.currentUser = null;
+    state.threads = new Array({ id: "t1", title: "Untitled Session", msgs: new Array() });
+    state.pins = new Array();
+    state.activeId = "t1";
+    applyUserPrefs({});
+    saveState(); refreshAuthLabel(); loadActiveThread();
+    authModal.classList.remove("open");
+  };
+
+  authForm.onsubmit = function(e) {
+    e.preventDefault();
+    var email = document.getElementById("authEmailInput").value.trim().toLowerCase();
+    var pass = document.getElementById("authPassInput").value;
+    var name = document.getElementById("authNameInput").value.trim() || email.split("@").at(0);
+    var errBox = document.getElementById("authError");
+    if (authMode === "signup") {
+      if (state.users[email]) { errBox.textContent = "Account already exists. Sign In instead."; return; }
+      state.users[email] = { name: name, bio: "Creator", pass: pass, threads: state.threads, pins: state.pins, activeId: state.activeId, prefs: getUserPrefsSnapshot() };
+      state.currentUser = email;
+    } else {
+      var acct = state.users[email];
+      if (!acct || acct.pass !== pass) { errBox.textContent = "Invalid email or password."; return; }
+      state.currentUser = email;
+      state.threads = acct.threads && acct.threads.length ? acct.threads : new Array({ id: "t1", title: "Untitled Session", msgs: new Array() });
+      state.pins = acct.pins || new Array();
+      state.activeId = acct.activeId || state.threads.at(0).id;
+      applyUserPrefs(acct.prefs);
+    }
+    saveState(); refreshAuthLabel(); loadActiveThread();
+    authModal.classList.remove("open");
+  };
+  refreshAuthLabel();
 }
-return null;
-}/* =========================================================
-   2. DEDUCTIVE REASONING, CONTEXT LOCKING, APIS & CONTROLS
+/* =========================================================
+   2. STUDIO ART, GPU RAY-TRACER, TF-IDF, PERIODIC TABLE & STEM
    ========================================================= */
-function repairQueryComprehension(raw) {
-  var cleaned = raw.split("(").join(" ").split(")").join(" ").replace(/\s+/g, " ").trim();
-  if (lastSubjectTitle && /\b(he|she|it|they|him|her)\b/i.test(cleaned)) {
-    cleaned = cleaned.replace(/\b(he|she|it|they|him|her)\b/gi, lastSubjectTitle);
-  }
-  return cleaned;
-}
-
-function cleanSentences(rawText, maxSentences) {
-  if (!rawText) return "";
-  var parts = rawText.replace(/\s+/g, " ").trim().split(". ");
-  var picked = parts.slice(0, maxSentences).join(". ");
-  if (picked && picked.slice(-1) !== ".") picked += ".";
-  return picked;
-}
-
-function extractBestMatchingSentences(fullText, questionLow, fallbackCount) {
-  var sentences = fullText.split(". ");
-  var stopWords = new Array("what", "when", "where", "who", "why", "how", "is", "are", "was", "were", "the", "a", "an", "in", "on", "of", "to", "for", "and", "there", "chance", "will", "win", "does", "did", "can", "could", "about", "tell", "me");
-  var qWords = questionLow.replace(/[^a-z0-9\s]/g, "").split(" ").filter(function(w) {
-    return w.length > 2 && stopWords.indexOf(w) === -1;
-  });
-
-  if (!qWords.length) return cleanSentences(fullText, fallbackCount);
-
-  var scored = sentences.map(function(s) {
-    var sLow = s.toLowerCase();
-    var score = 0;
-    qWords.forEach(function(qw) {
-      if (sLow.indexOf(qw) !== -1) score += 2;
-    });
-    if (/(born|19\d\d|20\d\d|won|award|champion|record|ballon|invented|discovered)/i.test(sLow)) score += 1;
-    return { text: s, score: score };
-  });
-
-  scored.sort(function(a, b) { return b.score - a.score; });
-  if (scored.at(0) && scored.at(0).score > 0) {
-    var top = scored.slice(0, fallbackCount).filter(function(item) { return item.score > 0; }).map(function(item) { return item.text; }).join(". ");
-    return top.slice(-1) === "." ? top : top + ".";
-  }
-  return cleanSentences(fullText, fallbackCount);
-}
-
-async function queryDeepWikipedia(searchPhrase, originalQuestion, lockSubject) {
-  var queryToRun = lockSubject || searchPhrase;
-  var searchUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) +
-    "?action=query&list=search&srsearch=" + encodeURIComponent(queryToRun) +
-    "&srlimit=3&format=json&origin=*";
-  var sData = await getJsonFast(searchUrl, 3500);
-  if (!sData || !sData.query || !sData.query.search || !sData.query.search.length) return null;
-
-  var bestTitle = sData.query.search.at(0).title;
-  var pageUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) +
-    "?action=query&titles=" + encodeURIComponent(bestTitle) +
-    "&prop=extracts|pageimages&pithumbsize=440&exchars=3200&explaintext=true&format=json&origin=*";
-  var pData = await getJsonFast(pageUrl, 3500);
-  if (!pData || !pData.query || !pData.query.pages) return null;
-
-  var pageIds = Object.keys(pData.query.pages);
-  var page = pData.query.pages[pageIds.at(0)];
-  if (!page || !page.extract) return null;
-
-  lastDeepExtract = page.extract;
-  if (!lockSubject) lastSubjectTitle = page.title;
-
-  var fullText = page.extract.replace(/\s+/g, " ").trim();
-  var qLow = (originalQuestion || "").toLowerCase();
-  var isDirectBio = /^(show me |picture of |who is |who was |what is )?[a-z0-9\s.'-]+$/i.test(originalQuestion.trim()) && originalQuestion.trim().split(" ").length <= 4;
-  var targetedSummary = isDirectBio ? cleanSentences(fullText, 3) : extractBestMatchingSentences(fullText, qLow, 3);
-
-  return {
-    title: page.title,
-    text: targetedSummary,
-    img: page.thumbnail ? page.thumbnail.source : null,
-    source: { label: "Wikipedia: " + page.title, url: u(["en", "wikipedia", "org"], ["wiki", encodeURIComponent(page.title.replace(/ /g, "_"))]) }
-  };
-}
-
-async function queryLiveMarkets(qLow) {
-  var cryptoPairs = { "bitcoin": "BTC-USD", "btc": "BTC-USD", "ethereum": "ETH-USD", "eth": "ETH-USD", "solana": "SOL-USD", "sol": "SOL-USD" };
-  for (var cKey in cryptoPairs) {
-    if (new RegExp("\\b" + cKey + "\\b").test(qLow)) {
-      var pair = cryptoPairs[cKey];
-      var cbData = await getJsonFast(u(["api", "coinbase", "com"], ["v2", "prices", pair, "spot"]), 3000);
-      if (cbData && cbData.data && cbData.data.amount) {
-        var amt = parseFloat(cbData.data.amount);
-        return {
-          text: "**" + pair + " Live Spot Price:** `$" + amt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " USD`",
-          sources: new Array({ label: "Coinbase Live", url: u(["www", "coinbase", "com"], ["price", cKey]) })
-        };
-      }
-    }
-  }
-  return null;
-}
-
-async function queryEspnLiveScores(qLow) {
-  var path = null, label = null;
-  if (qLow.indexOf("manchester") !== -1 || qLow.indexOf("premier league") !== -1 || qLow.indexOf("arsenal") !== -1) { path = "soccer/eng.1"; label = "Premier League"; }
-  else if (qLow.indexOf("nba") !== -1 || qLow.indexOf("lakers") !== -1 || qLow.indexOf("celtics") !== -1) { path = "basketball/nba"; label = "NBA"; }
-  else if (qLow.indexOf("nfl") !== -1 || qLow.indexOf("chiefs") !== -1) { path = "football/nfl"; label = "NFL"; }
-  if (!path) return null;
-
-  var data = await getJsonFast(u(["site", "api", "espn", "com"], ["apis", "site", "v2", "sports", path, "scoreboard"]), 3500);
-  if (!data || !data.events || !data.events.length) return null;
-
-  var lines = data.events.slice(0, 4).map(function(ev) {
-    var comp = ev.competitions && ev.competitions.at(0);
-    if (!comp || !comp.competitors) return "• " + ev.name;
-    var t1 = comp.competitors.at(0), t2 = comp.competitors.at(1);
-    return "• **" + t1.team.shortDisplayName + "** `" + t1.score + "` – `" + t2.score + "` **" + t2.team.shortDisplayName + "** (" + ev.status.type.shortDetail + ")";
-  });
-  return {
-    text: "**" + label + " Scores (ESPN):**\n" + lines.join("\n"),
-    sources: new Array({ label: "ESPN " + label, url: u(["www", "espn", "com"], [""]) })
-  };
-}
-
-function renderProceduralArtCanvas(bubble, promptText) {
+function renderStudioIllustration(bubble, promptText) {
   var canvas = document.createElement("canvas");
   canvas.width = 480;
   canvas.height = 300;
@@ -367,412 +289,829 @@ function renderProceduralArtCanvas(bubble, promptText) {
 
   var ctx = canvas.getContext("2d");
   var low = promptText.toLowerCase();
-  var sky = ctx.createLinearGradient(0, 0, 0, 300);
-  if (low.indexOf("sunset") !== -1) {
-    sky.addColorStop(0, "#1e1b4b"); sky.addColorStop(0.55, "#be185d"); sky.addColorStop(1, "#f59e0b");
+
+  var sky = ctx.createLinearGradient(0, 0, 0, 215);
+  if (low.indexOf("sunset") !== -1 || low.indexOf("dusk") !== -1 || low.indexOf("gold") !== -1) {
+    sky.addColorStop(0, "#1e1b4b"); sky.addColorStop(0.5, "#be185d"); sky.addColorStop(1, "#fb923c");
+  } else if (low.indexOf("night") !== -1 || low.indexOf("space") !== -1 || low.indexOf("cyber") !== -1) {
+    sky.addColorStop(0, "#020617"); sky.addColorStop(0.6, "#0f172a"); sky.addColorStop(1, "#0284c7");
+  } else if (low.indexOf("forest") !== -1 || low.indexOf("green") !== -1) {
+    sky.addColorStop(0, "#064e3b"); sky.addColorStop(0.6, "#10b981"); sky.addColorStop(1, "#d1fae5");
   } else {
-    sky.addColorStop(0, "#0284c7"); sky.addColorStop(0.6, "#38bdf8"); sky.addColorStop(1, "#e0f2fe");
+    sky.addColorStop(0, "#0369a1"); sky.addColorStop(0.6, "#38bdf8"); sky.addColorStop(1, "#e0f2fe");
   }
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, 480, 300);
 
-  ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-  ctx.beginPath(); ctx.arc(360, 86, 34, 0, Math.PI * 2); ctx.fill();
-
-  for (var b = 0; b < 14; b++) {
-    var bx = b * 36, bh = 75 + ((b * 47) % 130);
-    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-    ctx.fillRect(bx, 300 - bh, 32, bh);
+  if (low.indexOf("night") !== -1 || low.indexOf("space") !== -1 || low.indexOf("sunset") !== -1) {
+    ctx.fillStyle = "rgba(255,255,255,0.8)";
+    for (var s = 0; s < 40; s++) ctx.fillRect((s * 73) % 480, (s * 41) % 130, 1.8, 1.8);
   }
-  ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+  var halo = ctx.createRadialGradient(360, 82, 8, 360, 82, 75);
+  halo.addColorStop(0, "rgba(255,251,235,0.95)");
+  halo.addColorStop(0.4, "rgba(253,224,71,0.35)");
+  halo.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(360, 82, 75, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = "rgba(30, 41, 59, 0.48)";
+  ctx.beginPath(); ctx.moveTo(0, 215); ctx.lineTo(120, 125); ctx.lineTo(240, 190); ctx.lineTo(375, 115); ctx.lineTo(480, 185); ctx.lineTo(480, 215); ctx.fill();
+
+  if (low.indexOf("city") !== -1 || low.indexOf("glass") !== -1 || low.indexOf("skyline") !== -1 || low.indexOf("cyber") !== -1) {
+    for (var b = 0; b < 15; b++) {
+      var bx = b * 33, bh = 65 + ((b * 47) % 120);
+      ctx.fillStyle = b % 2 === 0 ? "rgba(15,23,42,0.92)" : "rgba(30,41,59,0.85)";
+      ctx.fillRect(bx, 215 - bh, 28, bh);
+      ctx.strokeStyle = "rgba(56,189,248,0.55)";
+      ctx.strokeRect(bx, 215 - bh, 28, bh);
+      ctx.fillStyle = "rgba(253,224,71,0.75)";
+      for (var wy = 215 - bh + 8; wy < 206; wy += 13) {
+        ctx.fillRect(bx + 5, wy, 5, 6);
+        ctx.fillRect(bx + 17, wy, 5, 6);
+      }
+    }
+  } else {
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath(); ctx.moveTo(0, 215); ctx.lineTo(85, 145); ctx.lineTo(215, 205); ctx.lineTo(345, 135); ctx.lineTo(480, 200); ctx.lineTo(480, 215); ctx.fill();
+  }
+
+  var water = ctx.createLinearGradient(0, 215, 0, 300);
+  water.addColorStop(0, "rgba(15, 23, 42, 0.85)");
+  water.addColorStop(1, "rgba(2, 6, 23, 0.96)");
+  ctx.fillStyle = water;
+  ctx.fillRect(0, 215, 480, 85);
+
+  ctx.strokeStyle = "rgba(255,255,255,0.24)";
+  for (var r = 225; r < 285; r += 9) {
+    ctx.beginPath(); ctx.moveTo(30 + (r % 35), r); ctx.lineTo(440 - (r % 30), r); ctx.stroke();
+  }
+
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
   ctx.font = "600 11px -apple-system, sans-serif";
-  ctx.fillText("Liquid Studio Canvas • " + promptText.slice(0, 42), 14, 286);
+  ctx.fillText("Liquid Studio Art v8.21 • " + promptText.slice(0, 40), 14, 288);
 }
 
-function handleCodeGeneration(rawQuery) {
-  var low = rawQuery.toLowerCase();
-  if (low.indexOf("binary search") !== -1) {
-    return {
-      text: "**Python — Binary Search:**",
-      code: "def binary_search(arr, target):\n    low, high = 0, len(arr) - 1\n    while low <= high:\n        mid = (low + high) // 2\n        if arr[mid] == target:\n            return mid\n        elif arr[mid] < target:\n            low = mid + 1\n        else:\n            high = mid - 1\n    return -1"
-    };
+function renderGpuRayTracer(bubble) {
+  var canvas = document.createElement("canvas");
+  canvas.width = 440;
+  canvas.height = 270;
+  canvas.className = "visual-card-img";
+  bubble.appendChild(canvas);
+
+  var gl = canvas.getContext("webgl");
+  if (!gl) { renderStudioIllustration(bubble, "Glass Orbs Studio"); return; }
+
+  var vsSrc = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
+  var fsSrc =
+    "precision highp float;uniform vec2 r;uniform float t;" +
+    "float map(vec3 p){float d=p.y+1.0;" +
+    "vec3 s1=vec3(sin(t)*1.05,0.12+cos(t*1.4)*0.18,3.2+cos(t)*0.7);" +
+    "vec3 s2=vec3(-1.15,0.25,3.8);vec3 s3=vec3(1.15,0.3,4.0);" +
+    "d=min(d,length(p-s1)-0.85);d=min(d,length(p-s2)-0.75);d=min(d,length(p-s3)-0.75);return d;}" +
+    "vec3 norm(vec3 p){vec2 e=vec2(0.002,0.0);return normalize(vec3(map(p+e.xyy)-map(p-e.xyy),map(p+e.yxy)-map(p-e.yxy),map(p+e.yyx)-map(p-e.yyx)));}" +
+    "void main(){vec2 uv=(gl_FragCoord.xy*2.0-r)/r.y;vec3 ro=vec3(0.0,0.45,0.0);vec3 rd=normalize(vec3(uv,1.45));" +
+    "vec3 col=vec3(0.0);vec3 att=vec3(1.0);" +
+    "for(int b=0;b<3;b++){float d=0.0;for(int i=0;i<64;i++){float h=map(ro+rd*d);if(h<0.002||d>20.0)break;d+=h;}" +
+    "if(d<20.0){vec3 p=ro+rd*d;vec3 n=norm(p);vec3 l=normalize(vec3(0.6,0.85,-0.5));" +
+    "float diff=max(dot(n,l),0.0);float spec=pow(max(dot(reflect(-l,n),-rd),0.0),32.0);" +
+    "vec3 base=(p.y<-0.99)?vec3(0.12,0.16,0.24)*(0.6+0.4*mod(floor(p.x*2.0)+floor(p.z*2.0),2.0)):vec3(0.22,0.68,0.98);" +
+    "col+=att*(base*diff+vec3(1.0)*spec*0.9);att*=0.52;ro=p+n*0.01;rd=reflect(rd,n);}else{" +
+    "col+=att*mix(vec3(0.04,0.08,0.18),vec3(0.35,0.72,1.0),max(rd.y,0.0));break;}}" +
+    "gl_FragColor=vec4(pow(col,vec3(0.4545)),1.0);}";
+
+  function compile(type, src) {
+    var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s;
   }
+  var prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog); gl.useProgram(prog);
+
+  var buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(new Array(-1, -1, 1, -1, -1, 1, 1, 1)), gl.STATIC_DRAW);
+  var loc = gl.getAttribLocation(prog, "p");
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  var uRes = gl.getUniformLocation(prog, "r");
+  var uTime = gl.getUniformLocation(prog, "t");
+  var start = performance.now();
+
+  function frame(now) {
+    if (!document.body.contains(canvas)) return;
+    gl.uniform2f(uRes, canvas.width, canvas.height);
+    gl.uniform1f(uTime, (now - start) * 0.001);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+var periodicTable = {
+  "1": { s: "H", n: "Hydrogen", m: "1.008", c: "Nonmetal" },
+  "2": { s: "He", n: "Helium", m: "4.0026", c: "Noble Gas" },
+  "6": { s: "C", n: "Carbon", m: "12.011", c: "Nonmetal" },
+  "7": { s: "N", n: "Nitrogen", m: "14.007", c: "Nonmetal" },
+  "8": { s: "O", n: "Oxygen", m: "15.999", c: "Nonmetal" },
+  "11": { s: "Na", n: "Sodium", m: "22.990", c: "Alkali Metal" },
+  "13": { s: "Al", n: "Aluminum", m: "26.982", c: "Post-Transition Metal" },
+  "14": { s: "Si", n: "Silicon", m: "28.085", c: "Metalloid" },
+  "17": { s: "Cl", n: "Chlorine", m: "35.45", c: "Halogen" },
+  "26": { s: "Fe", n: "Iron", m: "55.845", c: "Transition Metal" },
+  "29": { s: "Cu", n: "Copper", m: "63.546", c: "Transition Metal" },
+  "47": { s: "Ag", n: "Silver", m: "107.87", c: "Transition Metal" },
+  "74": { s: "W", n: "Tungsten", m: "183.84", c: "Transition Metal" },
+  "79": { s: "Au", n: "Gold", m: "196.97", c: "Transition Metal" },
+  "80": { s: "Hg", n: "Mercury", m: "200.59", c: "Transition Metal" },
+  "82": { s: "Pb", n: "Lead", m: "207.2", c: "Post-Transition Metal" },
+  "92": { s: "U", n: "Uranium", m: "238.03", c: "Actinide" }
+};
+
+function queryPeriodicTable(qLow) {
+  for (var num in periodicTable) {
+    var el = periodicTable[num];
+    if (qLow.indexOf(el.n.toLowerCase()) !== -1 || qLow === "element " + num || qLow === "symbol " + el.s.toLowerCase()) {
+      return "**Periodic Table — " + el.n + " (`" + el.s + "`):**\n• **Atomic Number:** `" + num + "`\n• **Atomic Mass:** `" + el.m + " u`\n• **Category:** " + el.c;
+    }
+  }
+  return null;
+}
+
+function searchUploadedDocTfIdf(query) {
+  if (!uploadedDoc || !uploadedDoc.content) return null;
+  var sentences = uploadedDoc.content.replace(/\s+/g, " ").split(". ").filter(function(s) { return s.length > 10; });
+  var qWords = query.toLowerCase().replace(/[^a-z0-9\s]/g, "").split(" ").filter(function(w) { return w.length > 2; });
+  if (!qWords.length || !sentences.length) return null;
+
+  var scored = sentences.map(function(s) {
+    var sLow = s.toLowerCase(), score = 0;
+    qWords.forEach(function(qw) {
+      if (sLow.indexOf(qw) !== -1) score += (1 + Math.log(sentences.length / (1 + sentences.filter(function(x) { return x.toLowerCase().indexOf(qw) !== -1; }).length)));
+    });
+    return { text: s, score: score };
+  });
+  scored.sort(function(a, b) { return b.score - a.score; });
+  if (scored.at(0) && scored.at(0).score > 0.5) {
+    var top = scored.slice(0, 3).filter(function(x) { return x.score > 0; }).map(function(x) { return x.text; }).join(". ");
+    return "**From `" + uploadedDoc.name + "` (TF-IDF Match):**\n" + (top.slice(-1) === "." ? top : top + ".");
+  }
+  return null;
+}
+
+function differentiatePolynomial(polyStr) {
+  var terms = polyStr.split(" ").join("").split("-").join("+-").split("+").filter(Boolean);
+  var out = new Array();
+  for (var i = 0; i < terms.length; i++) {
+    var t = terms.at(i);
+    if (t.indexOf("x") === -1) continue;
+    var p = t.split("x");
+    var c = (p.at(0) === "" || p.at(0) === "+") ? 1 : (p.at(0) === "-" ? -1 : parseFloat(p.at(0)));
+    var e = (p.at(1) && p.at(1).indexOf("^") === 0) ? parseFloat(p.at(1).slice(1)) : 1;
+    if (isNaN(c) || isNaN(e)) return null;
+    var nc = Number((c * e).toFixed(6)), ne = Number((e - 1).toFixed(6));
+    if (nc === 0) continue;
+    out.push(ne === 0 ? String(nc) : (ne === 1 ? nc + "x" : nc + "x^" + ne));
+  }
+  return out.length ? out.join(" + ").split("+ -").join("- ") : "0";
+}
+
+function solveLocalMath(input) {
+  var low = input.toLowerCase().trim();
+
+  var baseMatch = low.match(/(?:convert\s+)?(\d+)\s+to\s+(binary|hex|hexadecimal|octal)/);
+  if (baseMatch) {
+    var n = parseInt(baseMatch.at(1), 10), mode = baseMatch.at(2);
+    var res = mode === "binary" ? n.toString(2) : (mode === "octal" ? n.toString(8) : n.toString(16).toUpperCase());
+    return "**Base Conversion:** `" + n + "` in " + mode + " = `" + res + "`";
+  }
+
+  if (/(mean|median|std dev|standard deviation)\s+of\s+/i.test(low)) {
+    var m = low.match(/-?\d+(?:\.\d+)?/g);
+    if (m && m.length >= 2) {
+      var nums = m.map(Number).sort(function(a, b) { return a - b; });
+      var mean = nums.reduce(function(a, b) { return a + b; }, 0) / nums.length;
+      var mid = Math.floor(nums.length / 2);
+      var median = nums.length % 2 ? nums.at(mid) : (nums.at(mid - 1) + nums.at(mid)) / 2;
+      var sd = Math.sqrt(nums.reduce(function(a, v) { return a + Math.pow(v - mean, 2); }, 0) / nums.length);
+      return "**Statistics (`n=" + nums.length + "`):** Mean `" + mean.toFixed(3) + "` • Median `" + median + "` • Std Dev `" + sd.toFixed(3) + "`";
+    }
+  }
+
+  var derivRegex = new RegExp("(?:derivative of|differentiate|d/dx)\\s*\\(?([0-9x+^.\\s-]+)\\)?");
+  var derivMatch = low.match(derivRegex);
+  if (derivMatch) {
+    var d = differentiatePolynomial(derivMatch.at(1));
+    if (d !== null) return "**Symbolic Derivative (`d/dx`):** `f'(x) = " + d + "`";
+  }
+
+  var ohmMatch = low.match(/ohm'?s?\s*law\s+(\d+(?:\.\d+)?)\s*v\s+(\d+(?:\.\d+)?)\s*a/);
+  if (ohmMatch) {
+    var v = parseFloat(ohmMatch.at(1)), a = parseFloat(ohmMatch.at(2));
+    return "**Ohm's Law (`V = IR`):** Resistance `" + (v / a).toFixed(3) + " Ω` • Power `" + (v * a).toFixed(3) + " W`";
+  }
+
+  if (low.indexOf("e=mc2") !== -1 || low.indexOf("e = mc^2") !== -1) {
+    return "**Einstein (`E = mc²`):** `1 kg = 8.98755 × 10¹⁶ Joules` (`c = 299,792,458 m/s`)";
+  }
+
+  var expr = low.split("solve").join("").split("calculate").join("").split("what is").join("").split("?").join("").split("×").join("*").split("÷").join("/").split("^").join("**").trim();
+  if (/[0-9]/.test(expr) && /[+*/%-]/.test(expr) && expr.indexOf("=") === -1) {
+    try {
+      var ans = Function('"use strict"; return (' + expr + ")")();
+      if (typeof ans === "number" && isFinite(ans)) return "**Result:** `" + Number(ans.toFixed(8)) + "`";
+    } catch (e) {}
+  }
+  return null;
+}
+
+/* =========================================================
+   3. LIVE WEATHER, DICTIONARY, COUNTRIES, QUIZ & GRAPHER
+   ========================================================= */
+function speakText(text) {
+  if (!voiceEnabled || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  var clean = text.split("*").join("").split("`").join("");
+  window.speechSynthesis.speak(new SpeechSynthesisUtterance(clean.slice(0, 320)));
+}
+
+function cleanSentences(rawText, maxSentences) {
+  if (!rawText) return "";
+  var parts = rawText.replace(/\s+/g, " ").trim().split(". ");
+  var picked = parts.slice(0, maxSentences).join(". ");
+  return picked && picked.slice(-1) !== "." ? picked + "." : picked;
+}
+
+function extractMatchingSentences(fullText, questionLow, count) {
+  var sentences = fullText.split(". ");
+  var stop = new Array("what", "when", "where", "who", "why", "how", "is", "are", "was", "were", "the", "a", "an", "in", "on", "of", "to", "for", "and", "there", "chance", "will", "win", "does", "did", "can", "could", "about", "tell", "me");
+  var qWords = questionLow.replace(/[^a-z0-9\s]/g, "").split(" ").filter(function(w) { return w.length > 2 && stop.indexOf(w) === -1; });
+  if (!qWords.length) return cleanSentences(fullText, count);
+
+  var scored = sentences.map(function(s) {
+    var sLow = s.toLowerCase(), score = 0;
+    qWords.forEach(function(qw) { if (sLow.indexOf(qw) !== -1) score += 2; });
+    if (/(born|19\d\d|20\d\d|won|award|champion|record|ballon|invented|discovered)/i.test(sLow)) score += 1;
+    return { text: s, score: score };
+  });
+  scored.sort(function(a, b) { return b.score - a.score; });
+  if (scored.at(0) && scored.at(0).score > 0) {
+    var top = scored.slice(0, count).filter(function(x) { return x.score > 0; }).map(function(x) { return x.text; }).join(". ");
+    return top.slice(-1) === "." ? top : top + ".";
+  }
+  return cleanSentences(fullText, count);
+}
+
+async function queryLiveWeather(cityRaw) {
+  var city = cityRaw.trim() || "New York";
+  var geo = await getJsonFast(u(["geocoding-api", "open-meteo", "com"], ["v1", "search"]) + "?name=" + encodeURIComponent(city) + "&count=1", 3000);
+  if (!geo || !geo.results || !geo.results.length) return null;
+  var loc = geo.results.at(0);
+  var w = await getJsonFast(u(["api", "open-meteo", "com"], ["v1", "forecast"]) + "?latitude=" + loc.latitude + "&longitude=" + loc.longitude + "&current_weather=true&temperature_unit=fahrenheit", 3000);
+  if (!w || !w.current_weather) return null;
   return {
-    text: "**Python — Starter Script:**",
-    code: "def main():\n    items = list(x ** 2 for x in range(1, 6))\n    print('Output:', items)\n\nif __name__ == '__main__':\n    main()"
+    text: "**" + loc.name + ", " + (loc.country || "") + " Live Weather:**\n• **Temperature:** `" + w.current_weather.temperature + "°F`\n• **Wind Speed:** `" + w.current_weather.windspeed + " mph`",
+    sources: new Array({ label: "Open-Meteo Live", url: u(["open-meteo", "com"], [""]) })
   };
 }
 
+async function queryDictionary(wordRaw) {
+  var word = wordRaw.replace(/[^a-zA-Z-]/g, "").toLowerCase();
+  if (!word) return null;
+  var d = await getJsonFast(u(["api", "dictionaryapi", "dev"], ["api", "v2", "entries", "en", word]), 3000);
+  if (!d || !Array.isArray(d) || !d.length) return null;
+  var entry = d.at(0);
+  var meaning = entry.meanings && entry.meanings.at(0);
+  var def = meaning && meaning.definitions && meaning.definitions.at(0) ? meaning.definitions.at(0).definition : "";
+  var syns = meaning && meaning.synonyms && meaning.synonyms.length ? meaning.synonyms.slice(0, 5).join(", ") : "None listed";
+  return {
+    text: "**Dictionary — `" + entry.word + "` (" + (meaning ? meaning.partOfSpeech : "word") + "):**\n• **Definition:** " + def + "\n• **Synonyms:** `" + syns + "`",
+    sources: new Array({ label: "Free Dictionary API", url: u(["dictionaryapi", "dev"], [""]) })
+  };
+}
+
+async function queryCountryInfo(nameRaw) {
+  var name = nameRaw.replace(/[?.!]+$/g, "").trim();
+  if (!name) return null;
+  var data = await getJsonFast(u(["restcountries", "com"], ["v3.1", "name", encodeURIComponent(name)]), 3000);
+  if (!data || !Array.isArray(data) || !data.length) return null;
+  var c = data.at(0);
+  var cap = c.capital ? c.capital.at(0) : "N/A";
+  var pop = c.population ? c.population.toLocaleString("en-US") : "N/A";
+  return {
+    text: "**Country Intelligence — " + c.name.common + ":**\n• **Capital:** `" + cap + "`\n• **Population:** `" + pop + "`\n• **Region:** " + (c.region || "Global"),
+    sources: new Array({ label: "REST Countries", url: u(["restcountries", "com"], [""]) })
+  };
+}
+
+async function queryDeepWikipedia(searchPhrase, originalQuestion, lockSubject) {
+  var q = lockSubject || searchPhrase;
+  var sData = await getJsonFast(u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&list=search&srsearch=" + encodeURIComponent(q) + "&srlimit=3&format=json&origin=*", 3500);
+  if (!sData || !sData.query || !sData.query.search || !sData.query.search.length) return null;
+
+  var bestTitle = sData.query.search.at(0).title;
+  var pUrl = u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&titles=" + encodeURIComponent(bestTitle) + "&" + "prop=extracts|pageimages&pithumbsize=440&exchars=2800&explaintext=true&format=json&origin=*";
+  var pData = await getJsonFast(pUrl, 3500);
+  if (!pData || !pData.query || !pData.query.pages) return null;
+
+  var page = pData.query.pages[Object.keys(pData.query.pages).at(0)];
+  if (!page || !page.extract) return null;
+
+  lastDeepExtract = page.extract;
+  if (!lockSubject) lastSubjectTitle = page.title;
+
+  var fullText = page.extract.replace(/\s+/g, " ").trim();
+  var isShortLookup = originalQuestion.trim().split(" ").length <= 4;
+  return {
+    title: page.title,
+    text: isShortLookup ? cleanSentences(fullText, 3) : extractMatchingSentences(fullText, originalQuestion.toLowerCase(), 3),
+    fullText: fullText,
+    img: page.thumbnail ? page.thumbnail.source : null,
+    source: { label: "Wikipedia: " + page.title, url: u(["en", "wikipedia", "org"], ["wiki", encodeURIComponent(page.title.replace(/ /g, "_"))]) }
+  };
+}
+
+function renderGraphWidget(bubble, exprStr) {
+  var canvas = document.createElement("canvas");
+  canvas.width = 420;
+  canvas.height = 240;
+  canvas.className = "graph-canvas";
+  bubble.appendChild(canvas);
+
+  var ctx = canvas.getContext("2d");
+  ctx.fillStyle = "rgba(15, 23, 42, 0.04)";
+  ctx.fillRect(0, 0, 420, 240);
+  ctx.strokeStyle = "rgba(100, 116, 139, 0.35)";
+  ctx.beginPath();
+  ctx.moveTo(0, 120); ctx.lineTo(420, 120);
+  ctx.moveTo(210, 0); ctx.lineTo(210, 240);
+  ctx.stroke();
+
+  var jsExpr = exprStr.toLowerCase().split("^").join("**").split("sin(").join("Math.sin(").split("cos(").join("Math.cos(").split("tan(").join("Math.tan(").split("sqrt(").join("Math.sqrt(");
+  ctx.strokeStyle = "#0071e3";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  var started = false;
+  for (var px = 0; px <= 420; px += 2) {
+    var x = (px - 210) / 24;
+    try {
+      var y = Function("x", '"use strict"; return (' + jsExpr + ");")(x);
+      if (typeof y === "number" && isFinite(y)) {
+        var py = 120 - y * 24;
+        if (!started) { ctx.moveTo(px, py); started = true; } else { ctx.lineTo(px, py); }
+      }
+    } catch (e) {}
+  }
+  ctx.stroke();
+}
+
+function renderQuizCards(bubble, title, sentences) {
+  sentences.slice(0, 3).forEach(function(s, idx) {
+    var card = document.createElement("div");
+    card.className = "quiz-card";
+    var q = document.createElement("strong");
+    q.textContent = "Flashcard " + (idx + 1) + " (" + title + ") — Click to reveal fact";
+    var a = document.createElement("div");
+    a.style.display = "none";
+    a.textContent = s.slice(-1) === "." ? s : s + ".";
+    card.onclick = function() { a.style.display = a.style.display === "none" ? "block" : "none"; };
+    card.appendChild(q); card.appendChild(a);
+    bubble.appendChild(card);
+  });
+}
+
 async function generateIntelligentAnswer(rawQuery) {
-  var repaired = repairQueryComprehension(rawQuery);
-  var low = repaired.toLowerCase();
-  var hasPronounFollowUp = Boolean(lastSubjectTitle && /\b(he|she|it|they|him|her)\b/i.test(rawQuery));
+  var cleaned = rawQuery.trim();
+  var hasPronoun = Boolean(lastSubjectTitle && /\b(he|she|it|they|him|her)\b/i.test(cleaned));
+  if (hasPronoun) cleaned = cleaned.replace(/\b(he|she|it|they|him|her)\b/gi, lastSubjectTitle);
+  var low = cleaned.toLowerCase();
 
-  if (/^(generate|create|draw|make)\s+(an?\s+)?(image|picture|photo|art)\s+(of\s+)?/i.test(repaired)) {
-    var prompt = repaired.replace(/^(generate|create|draw|make)\s+(an?\s+)?(image|picture|photo|art)\s+(of\s+)?/i, "").trim();
-    return { text: "**Generated Visual:** `" + prompt + "`", artPrompt: prompt };
+  if (low.indexOf("graph ") === 0 || low.indexOf("plot ") === 0) {
+    var fn = cleaned.replace(/^(graph|plot)\s+/i, "").trim();
+    return { text: "**Interactive Function Plot (`y = " + fn + "`):**", graphExpr: fn };
   }
 
-  if (/(write|generate|create)\s+.*(code|script|python|javascript|html)/i.test(low)) {
-    return handleCodeGeneration(repaired);
+  if (low.indexOf("raytrace") === 0) {
+    return { text: "**GPU Real-Time Ray-Tracer (`60 FPS WebGL`):**", useGpu: true };
   }
 
-  if (/(bitcoin|btc|ethereum|eth|solana|sol|price)/i.test(low)) {
-    var mkt = await queryLiveMarkets(low);
-    if (mkt) return mkt;
+  if (/^(generate|create|draw|make)\s+/i.test(low)) {
+    var prompt = cleaned.replace(/^(generate|create|draw|make)\s+(an?\s+)?(image|picture|art|scene|illustration)?\s*(of\s+)?/i, "").trim() || "Futuristic Glass City at Sunset";
+    return { text: "**Studio Artwork (`v8.21`):** `" + prompt + "`", artPrompt: prompt };
   }
 
-  if (/(score|game|nba|nfl|premier league|manchester|arsenal|lakers)/i.test(low)) {
-    var espn = await queryEspnLiveScores(low);
-    if (espn) return espn;
+  if (low.indexOf("element ") === 0 || low.indexOf("periodic ") === 0 || low.indexOf("atomic mass of ") === 0) {
+    var elRes = queryPeriodicTable(low.replace(/^(element|periodic|atomic mass of)\s+/i, "").trim());
+    if (elRes) return { text: elRes };
+  }
+
+  if (low.indexOf("weather") !== -1) {
+    var city = cleaned.replace(/^(what is the |check )?weather\s*(in|for)?\s*/i, "").replace(/[?.!]+$/g, "");
+    var wRes = await queryLiveWeather(city);
+    if (wRes) return wRes;
+  }
+
+  if (low.indexOf("define ") === 0 || low.indexOf("meaning of ") === 0) {
+    var word = cleaned.replace(/^(define|meaning of|what is the definition of)\s+/i, "");
+    var dRes = await queryDictionary(word);
+    if (dRes) return dRes;
+  }
+
+  if (/^(population|capital|country)\s+(of\s+)?/i.test(low)) {
+    var cName = cleaned.replace(/^(what is the )?(population|capital|country)\s+(of\s+)?/i, "");
+    var cRes = await queryCountryInfo(cName);
+    if (cRes) return cRes;
+  }
+
+  if (low.indexOf("quiz ") === 0 || low.indexOf("flashcards ") === 0) {
+    var topic = cleaned.replace(/^(quiz|flashcards)\s+(me\s+on\s+|on\s+|about\s+)?/i, "").trim();
+    var qWiki = await queryDeepWikipedia(topic, topic, null);
+    if (qWiki) {
+      return {
+        text: "**Interactive Study Flashcards — " + qWiki.title + "**",
+        quizData: { title: qWiki.title, sentences: qWiki.fullText.split(". ").filter(function(s) { return s.length > 25; }) },
+        sources: new Array(qWiki.source)
+      };
+    }
   }
 
   if (low.indexOf("compare ") === 0 || low.indexOf("difference between ") === 0) {
-    var cleanComp = repaired.replace(/^(compare|difference between)\s+/i, "").replace(/[?.!]+$/g, "");
-    var items = cleanComp.split(/\s+and\s+|\s+vs\.?\s+/i);
+    var pairStr = cleaned.replace(/^(compare|difference between|what is the difference between)\s+/i, "").replace(/[?.!]+$/g, "");
+    var items = pairStr.split(/\s+and\s+|\s+vs\.?\s+/i);
     if (items.length === 2) {
-      var pair = await Promise.all(new Array(queryDeepWikipedia(items.at(0).trim(), repaired, null), queryDeepWikipedia(items.at(1).trim(), repaired, null)));
+      var pair = await Promise.all(new Array(queryDeepWikipedia(items.at(0).trim(), cleaned, null), queryDeepWikipedia(items.at(1).trim(), cleaned, null)));
       if (pair.at(0) && pair.at(1)) {
+        var leftTitle = pair.at(0).title;
+        var rightTitle = pair.at(1).title;
         return {
-          text: "**" + pair.at(0).title + " vs. " + pair.at(1).title + "**\n• **" + pair.at(0).title + ":** " + pair.at(0).text + "\n• **" + pair.at(1).title + ":** " + pair.at(1).text,
+          text: "**" + leftTitle + " vs. " + rightTitle + "**\n• **" + leftTitle + ":** " + pair.at(0).text + "\n• **" + rightTitle + ":** " + pair.at(1).text,
           sources: new Array(pair.at(0).source, pair.at(1).source)
         };
       }
     }
   }
 
-  // Analytical & Predictive Reasoning ("Is there a chance...", "Will X win...", "Could...")
+  if (/(bitcoin|btc|ethereum|eth|solana|sol)/i.test(low)) {
+    var pairSym = low.indexOf("eth") !== -1 ? "ETH-USD" : (low.indexOf("sol") !== -1 ? "SOL-USD" : "BTC-USD");
+    var cb = await getJsonFast(u(["api", "coinbase", "com"], ["v2", "prices", pairSym, "spot"]), 3000);
+    if (cb && cb.data && cb.data.amount) {
+      return { text: "**" + pairSym + " Live Market Spot:** `$" + parseFloat(cb.data.amount).toLocaleString("en-US", { minimumFractionDigits: 2 }) + " USD`", sources: new Array({ label: "Coinbase Live", url: u(["www", "coinbase", "com"], [""]) }) };
+    }
+  }
+
   if (/^(is there a chance|will |would |could |can |do you think)/i.test(low)) {
-    var topicClean = repaired.replace(/^(is there a chance|will|would|could|can|do you think)\s+/i, "").replace(/\?/g, "").trim();
-var lockedEntity = hasPronounFollowUp ? lastSubjectTitle : null;
-var subjectWiki = await queryDeepWikipedia(lockedEntity || topicClean, repaired, lockedEntity);
-if (subjectWiki) {
-var analysis = "Analytical Assessment — " + subjectWiki.title + "\n" +
-"• Verified Context: " + subjectWiki.text + "\n" +
-"• Deductive Reasoning: Whether " + topicClean + " happens depends on sustained statistical output, major team/international silverware, and voter consensus—making " + subjectWiki.title + " a strong contender whenever individual production aligns with championship titles.";
-return {
-text: analysis,
-sources: new Array(subjectWiki.source)
-};
+    var locked = hasPronoun ? lastSubjectTitle : null;
+    var subj = await queryDeepWikipedia(locked || cleaned, cleaned, locked);
+    if (subj) {
+      return {
+        text: "**Analytical Assessment — " + subj.title + "**\n" + subj.text + "\n\nIn short, **" + subj.title + "** has a strong path forward when individual output aligns with major team achievements.",
+        sources: new Array(subj.source)
+      };
+    }
+  }
+
+  var wantsImg = low.indexOf("show me") === 0 || low.indexOf("picture of") === 0;
+  var subject = cleaned.replace(/^(can you |please |show me |picture of |tell me |explain |what is |who is |who was |when was )/gi, "").replace(/[?.!]+$/g, "").trim();
+  if (!subject) return null;
+
+  var wiki = await queryDeepWikipedia(subject, cleaned, hasPronoun ? lastSubjectTitle : null);
+  if (wiki) {
+    return { text: "**" + wiki.title + "**\n" + wiki.text, img: wantsImg ? wiki.img : null, sources: new Array(wiki.source) };
+  }
+  return null;
 }
+
+/* =========================================================
+   4. RENDERER, SLASH MENU, FILE RAG & PER-USER CONTROLS
+   ========================================================= */
+function drawMessage(text, who, opts) {
+  opts = opts || {};
+  var displayText = text;
+  if (who === "bot" && text.indexOf("Thinking") === -1) {
+    var p = personas.at(state.personaIdx || 0);
+    if (p && p.prefix && displayText.indexOf(p.prefix) !== 0) displayText = p.prefix + displayText;
+  }
+
+  var row = document.createElement("div");
+  row.className = "msg " + who;
+  var bub = document.createElement("div");
+  bub.className = "bubble";
+
+  var safe = displayText.split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;");
+  var b = safe.split("**");
+  for (var i = 1; i < b.length; i += 2) {
+    var segB = b.at(i);
+    b[i] = "<strong>" + segB + "</strong>";
+  }
+  var c = b.join("").split("`");
+  for (var j = 1; j < c.length; j += 2) {
+    var segC = c.at(j);
+    c[j] = "<code>" + segC + "</code>";
+  }
+  bub.innerHTML = c.join("");
+
+  if (opts.useGpu) renderGpuRayTracer(bub);
+  else if (opts.artPrompt) renderStudioIllustration(bub, opts.artPrompt);
+  else if (opts.graphExpr) renderGraphWidget(bub, opts.graphExpr);
+  else if (opts.quizData) renderQuizCards(bub, opts.quizData.title, opts.quizData.sentences);
+  else if (opts.img) {
+    var img = document.createElement("img");
+    img.src = opts.img;
+    img.className = "visual-card-img";
+    bub.appendChild(img);
+  }
+
+  if (opts.sources && opts.sources.length) {
+    var sStrip = document.createElement("div");
+    sStrip.className = "source-strip";
+    opts.sources.forEach(function(src) {
+      var a = document.createElement("a");
+      a.className = "source-pill"; a.href = src.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = src.label;
+      sStrip.appendChild(a);
+    });
+    bub.appendChild(sStrip);
+  }
+
+  if (who === "bot" && text.indexOf("Thinking") === -1) {
+    var bar = document.createElement("div");
+    bar.className = "bubble-actions";
+    var copyBtn = document.createElement("button");
+    copyBtn.type = "button"; copyBtn.className = "act-chip"; copyBtn.textContent = "Copy";
+    copyBtn.onclick = function() { navigator.clipboard.writeText(text); copyBtn.textContent = "Copied"; setTimeout(function() { copyBtn.textContent = "Copy"; }, 1200); };
+    var pinBtn = document.createElement("button");
+    pinBtn.type = "button"; pinBtn.className = "act-chip"; pinBtn.textContent = "Pin";
+    pinBtn.onclick = function() { state.pins.unshift(text); saveState(); renderPinnedList(); pinBtn.textContent = "Pinned"; setTimeout(function() { pinBtn.textContent = "Pin"; }, 1200); };
+    bar.appendChild(copyBtn); bar.appendChild(pinBtn);
+    bub.appendChild(bar);
+  }
+
+  row.appendChild(bub);
+  chatStream.appendChild(row);
+  chatStream.scrollTop = chatStream.scrollHeight;
+  return bub;
 }
-var wantsImage = low.indexOf("show me") === 0 || low.indexOf("picture of") === 0;
-var cleanSubject = repaired.replace(/^(can you |please |show me |picture of |tell me |explain |what is |when was |where is |who is |who was |why is |how does )/gi, "").replace(/[?.!]+$/g, "").trim();
-if (!cleanSubject) return null;
-var locked = hasPronounFollowUp ? lastSubjectTitle : null;
-var wiki = await queryDeepWikipedia(cleanSubject, repaired, locked);
-if (wiki) {
-var extra = neuralActive ? "\n\nHybrid Context: Locked " + wiki.title + " in memory for follow-up questions." : "";
-return { text: "" + wiki.title + "\n" + wiki.text + extra, img: wantsImage ? wiki.img : null, sources: new Array(wiki.source) };
-}
-return null;
-}
-function drawMessage(text, who, wType, wArg, imgUrl, sources, codeStr, artPrompt) {
-var displayText = text;
-if (who === "bot" && !wType && text.indexOf("Thinking") === -1) {
-var p = personas.at(state.personaIdx || 0);
-if (p && p.prefix && displayText.indexOf(p.prefix) !== 0) displayText = p.prefix + displayText;
-}
-var row = document.createElement("div");
-row.className = "msg " + who;
-var bub = document.createElement("div");
-bub.className = "bubble";
-var safe = displayText.split("&").join("&").split("<").join("<").split(">").join(">");
-var b = safe.split("**");
-for (var i = 1; i < b.length; i += 2) b[i] = "" + b.at(i) + "";
-var c = b.join("").split("`");
-for (var j = 1; j < c.length; j += 2) c[j] = "" + c.at(j) + "";
-bub.innerHTML = c.join("");
-if (codeStr) {
-var pre = document.createElement("pre");
-pre.className = "code-block";
-pre.textContent = codeStr;
-bub.appendChild(pre);
-}
-if (artPrompt) renderProceduralArtCanvas(bub, artPrompt);
-else if (imgUrl) {
-var img = document.createElement("img");
-img.src = imgUrl;
-img.className = "visual-card-img";
-bub.appendChild(img);
-}
-if (sources && sources.length > 0) {
-var sStrip = document.createElement("div");
-sStrip.className = "source-strip";
-sources.forEach(function(src) {
-var a = document.createElement("a");
-a.className = "source-pill";
-a.href = src.url;
-a.target = "_blank";
-a.rel = "noopener";
-a.textContent = src.label;
-sStrip.appendChild(a);
-});
-bub.appendChild(sStrip);
-}
-if (who === "bot" && text.indexOf("Thinking") === -1) {
-var bar = document.createElement("div");
-bar.className = "bubble-actions";
-var copyBtn = document.createElement("button");
-copyBtn.type = "button";
-copyBtn.className = "act-chip";
-copyBtn.textContent = "Copy";
-copyBtn.onclick = function() {
-navigator.clipboard.writeText(codeStr || text);
-copyBtn.textContent = "Copied";
-setTimeout(function() { copyBtn.textContent = "Copy"; }, 1200);
-};
-var pinBtn = document.createElement("button");
-pinBtn.type = "button";
-pinBtn.className = "act-chip";
-pinBtn.textContent = "Pin";
-pinBtn.onclick = function() {
-state.pins.unshift(text);
-saveState();
-renderPinnedList();
-pinBtn.textContent = "Pinned";
-setTimeout(function() { pinBtn.textContent = "Pin"; }, 1200);
-};
-bar.appendChild(copyBtn);
-bar.appendChild(pinBtn);
-bub.appendChild(bar);
-}
-row.appendChild(bub);
-chatStream.appendChild(row);
-chatStream.scrollTop = chatStream.scrollHeight;
-return bub;
-}
+
 function renderPinnedList() {
-var box = document.getElementById("pinnedList");
-if (!box) return;
-box.innerHTML = "";
-if (!state.pins.length) {
-var empty = document.createElement("span");
-empty.style.cssText = "color:var(--ink-3);font-size:0.74rem;";
-empty.textContent = "No pinned items";
-box.appendChild(empty);
-return;
+  var box = document.getElementById("pinnedList");
+  if (!box) return;
+  box.innerHTML = "";
+  if (!state.pins.length) {
+    var empty = document.createElement("span");
+    empty.style.cssText = "color:var(--ink-3);font-size:0.74rem;";
+    empty.textContent = "No pinned items";
+    box.appendChild(empty);
+    return;
+  }
+  state.pins.forEach(function(pText, idx) {
+    var card = document.createElement("div");
+    card.className = "pin-card";
+    var sp = document.createElement("span"); sp.textContent = pText.replace(/[*`]/g, ""); sp.onclick = function() { drawMessage(pText, "bot"); };
+    var rm = document.createElement("button"); rm.type = "button"; rm.className = "thread-del-btn"; rm.textContent = "×";
+    rm.onclick = function(e) { e.stopPropagation(); state.pins.splice(idx, 1); saveState(); renderPinnedList(); };
+    card.appendChild(sp); card.appendChild(rm);
+    box.appendChild(card);
+  });
 }
-state.pins.forEach(function(pText, idx) {
-var card = document.createElement("div");
-card.className = "pin-card";
-var sp = document.createElement("span");
-sp.textContent = pText.replace(/[*`]/g, "");
-sp.onclick = function() { drawMessage(pText, "bot"); };
-var rm = document.createElement("button");
-rm.type = "button";
-rm.className = "thread-del-btn";
-rm.textContent = "×";
-rm.onclick = function(e) { e.stopPropagation(); state.pins.splice(idx, 1); saveState(); renderPinnedList(); };
-card.appendChild(sp);
-card.appendChild(rm);
-box.appendChild(card);
-});
-}
+
 function renderSidebar() {
-var list = document.getElementById("threadList");
-if (!list) return;
-list.innerHTML = "";
-state.threads.forEach(function(th) {
-var row = document.createElement("div");
-row.className = "thread-row" + (th.id === state.activeId ? " active" : "");
-var btn = document.createElement("button");
-btn.type = "button";
-btn.className = "thread-title-btn";
-btn.textContent = th.title;
-btn.onclick = function() { state.activeId = th.id; saveState(); loadActiveThread(); };
-var del = document.createElement("button");
-del.type = "button";
-del.className = "thread-del-btn";
-del.title = "Delete session";
-del.textContent = "×";
-del.onclick = function(e) {
-e.stopPropagation();
-state.threads = state.threads.filter(function(t) { return t.id !== th.id; });
-if (!state.threads.length) state.threads.push({ id: "t" + Date.now(), title: "Untitled Session", msgs: new Array() });
-if (state.activeId === th.id) state.activeId = state.threads.at(0).id;
-saveState();
-loadActiveThread();
-};
-row.appendChild(btn);
-row.appendChild(del);
-list.appendChild(row);
-});
-renderPinnedList();
+  var list = document.getElementById("threadList");
+  if (!list) return;
+  list.innerHTML = "";
+  state.threads.forEach(function(th) {
+    var row = document.createElement("div");
+    row.className = "thread-row" + (th.id === state.activeId ? " active" : "");
+    var btn = document.createElement("button"); btn.type = "button"; btn.className = "thread-title-btn"; btn.textContent = th.title;
+    btn.onclick = function() { state.activeId = th.id; saveState(); loadActiveThread(); };
+    var del = document.createElement("button"); del.type = "button"; del.className = "thread-del-btn"; del.textContent = "×";
+    del.onclick = function(e) {
+      e.stopPropagation();
+      state.threads = state.threads.filter(function(t) { return t.id !== th.id; });
+      if (!state.threads.length) state.threads.push({ id: "t" + Date.now(), title: "Untitled Session", msgs: new Array() });
+      if (state.activeId === th.id) state.activeId = state.threads.at(0).id;
+      saveState(); loadActiveThread();
+    };
+    row.appendChild(btn); row.appendChild(del);
+    list.appendChild(row);
+  });
+  renderPinnedList();
 }
+
 function loadActiveThread() {
-chatStream.innerHTML = "";
-var th = getActiveThread();
-var welcome = document.getElementById("welcomeState");
-if (!th.msgs.length) {
-if (welcome) welcome.style.display = "block";
-} else {
-if (welcome) welcome.style.display = "none";
-th.msgs.forEach(function(m) { drawMessage(m.text, m.who, m.wType, m.wArg, m.img, m.sources, m.code, m.artPrompt); });
+  chatStream.innerHTML = "";
+  var th = getActiveThread();
+  var welcome = document.getElementById("welcomeState");
+  if (!th.msgs.length) {
+    if (welcome) welcome.style.display = "block";
+  } else {
+    if (welcome) welcome.style.display = "none";
+    th.msgs.forEach(function(m) { drawMessage(m.text, m.who, m.opts || {}); });
+  }
+  renderSidebar();
 }
-renderSidebar();
-}
+
 async function handleSend(rawText) {
-var clean = rawText.trim();
-if (!clean) return;
-var welcome = document.getElementById("welcomeState");
-if (welcome) welcome.style.display = "none";
-var th = getActiveThread();
-if (th.title === "Untitled Session") th.title = clean.slice(0, 26);
-th.msgs.push({ who: "user", text: clean });
-drawMessage(clean, "user");
-renderSidebar();
-var norm = clean.indexOf("/") === 0 ? clean.slice(1) : clean;
-var low = norm.toLowerCase();
-if (low === "help") {
-var hTxt = "Workspace Commands (v8.03)\n• Stats & Geometry: mean, median, std dev of 12, 18, 25, 30, 45, area of circle with radius 5, volume of sphere with radius 3\n• Physics & Calculus: e = mc^2, ohms law 120V 15A, derivative of 3x^4 - 5x^2 + 7x, integrate x^2 from 0 to 3, 6 factorial\n• Context-Locked Follow-Ups: Ask Erling Haaland then Is there a chance he will win the Ballon d'Or? or When was he born?";
-th.msgs.push({ who: "bot", text: hTxt });
-saveState();
-drawMessage(hTxt, "bot");
-return;
+  var clean = rawText.trim();
+  if (!clean) return;
+  var slashMenu = document.getElementById("slashMenu");
+  if (slashMenu) slashMenu.classList.remove("open");
+  var welcome = document.getElementById("welcomeState");
+  if (welcome) welcome.style.display = "none";
+
+  var th = getActiveThread();
+  if (th.title === "Untitled Session") th.title = clean.slice(0, 26);
+  th.msgs.push({ who: "user", text: clean });
+  drawMessage(clean, "user");
+  renderSidebar();
+
+  var norm = clean.indexOf("/") === 0 ? clean.slice(1) : clean;
+  if (norm.toLowerCase() === "help") {
+    var hTxt = "**Liquid AI v8.21 Capabilities**\n• **TF-IDF Document Q&A:** Click the paperclip to upload `.txt`, `.csv`, `.md`, or `.json` files and ask questions about them\n• **Interactive Grapher:** `graph sin(x) * 2`\n• **Periodic Table:** `element Gold` or `element 79`\n• **Live Weather, Dictionary & Countries:** `weather in New York`, `define serendipity`, `population of Japan`\n• **Study Flashcards:** `quiz Nikola Tesla`\n• **Studio Art & GPU Ray-Tracing:** `generate futuristic glass city at sunset` or `raytrace`";
+    th.msgs.push({ who: "bot", text: hTxt }); saveState(); drawMessage(hTxt, "bot"); return;
+  }
+
+  var thinking = drawMessage("Thinking...", "bot");
+  try {
+    var docAns = searchUploadedDocTfIdf(norm);
+    if (docAns) {
+      th.msgs.push({ who: "bot", text: docAns }); saveState();
+      if (thinking && thinking.parentNode) thinking.parentNode.remove();
+      drawMessage(docAns, "bot"); speakText(docAns); return;
+    }
+
+    var elAns = queryPeriodicTable(norm.toLowerCase());
+    if (elAns) {
+      th.msgs.push({ who: "bot", text: elAns }); saveState();
+      if (thinking && thinking.parentNode) thinking.parentNode.remove();
+      drawMessage(elAns, "bot"); speakText(elAns); return;
+    }
+
+    var mathAns = solveLocalMath(norm);
+    if (mathAns) {
+      th.msgs.push({ who: "bot", text: mathAns }); saveState();
+      if (thinking && thinking.parentNode) thinking.parentNode.remove();
+      drawMessage(mathAns, "bot"); speakText(mathAns); return;
+    }
+
+    var res = await generateIntelligentAnswer(norm);
+    var outText = res ? res.text : "Try typing `/` for commands, or ask about science, math, weather, definitions, crypto, or studio art!";
+    th.msgs.push({ who: "bot", text: outText, opts: res || {} });
+    saveState();
+    if (thinking && thinking.parentNode) thinking.parentNode.remove();
+    drawMessage(outText, "bot", res || {});
+    speakText(outText);
+  } catch (err) {
+    if (thinking && thinking.parentNode) thinking.parentNode.remove();
+    drawMessage("**Recovered:** `" + err.message + "`", "bot");
+  }
 }
-var thinking = drawMessage("Thinking...", "bot");
-try {
-var mathAns = solveLocalMath(norm);
-if (mathAns) {
-th.msgs.push({ who: "bot", text: mathAns });
-saveState();
-if (thinking && thinking.parentNode) thinking.parentNode.remove();
-drawMessage(mathAns, "bot");
-speakText(mathAns);
-return;
+
+if (chatForm) chatForm.onsubmit = function(e) { e.preventDefault(); var v = userInput.value; userInput.value = ""; handleSend(v); };
+
+var slashMenu = document.getElementById("slashMenu");
+if (userInput && slashMenu) {
+  userInput.oninput = function() {
+    slashMenu.classList.toggle("open", userInput.value.trim().indexOf("/") === 0);
+  };
+  slashMenu.onclick = function(e) {
+    var btn = e.target.closest("button");
+    if (btn) { userInput.value = ""; slashMenu.classList.remove("open"); handleSend(btn.getAttribute("data-cmd")); }
+  };
 }
-var res = await generateIntelligentAnswer(norm);
-var outText = res ? res.text : "Try asking a math, statistics, physics, crypto, sports, or Wikipedia question!";
-th.msgs.push({ who: "bot", text: outText, img: res ? res.img : null, sources: res ? res.sources : null, code: res ? res.code : null, artPrompt: res ? res.artPrompt : null });
-saveState();
-if (thinking && thinking.parentNode) thinking.parentNode.remove();
-drawMessage(outText, "bot", null, null, res ? res.img : null, res ? res.sources : null, res ? res.code : null, res ? res.artPrompt : null);
-speakText(outText);
-} catch (err) {
-if (thinking && thinking.parentNode) thinking.parentNode.remove();
-drawMessage("Recovered: " + err.message + "", "bot");
-}
-}
-if (chatForm) {
-chatForm.onsubmit = function(e) {
-e.preventDefault();
-var val = userInput.value;
-userInput.value = "";
-handleSend(val);
-};
-}
+
 var quickBar = document.getElementById("quickBar");
-if (quickBar) {
-quickBar.onclick = function(e) {
-if (e.target.tagName === "BUTTON") handleSend(e.target.getAttribute("data-q"));
-};
-}
+if (quickBar) quickBar.onclick = function(e) { if (e.target.tagName === "BUTTON") handleSend(e.target.getAttribute("data-q")); };
+
 var controlsBtn = document.getElementById("controlsBtn");
 var controlsPopover = document.getElementById("controlsPopover");
 if (controlsBtn && controlsPopover) {
-controlsBtn.onclick = function(e) { e.stopPropagation(); controlsPopover.classList.toggle("open"); };
-document.addEventListener("click", function(e) {
-if (!controlsPopover.contains(e.target) && e.target !== controlsBtn) controlsPopover.classList.remove("open");
-});
+  controlsBtn.onclick = function(e) { e.stopPropagation(); controlsPopover.classList.toggle("open"); };
+  document.addEventListener("click", function(e) { if (!controlsPopover.contains(e.target) && e.target !== controlsBtn) controlsPopover.classList.remove("open"); });
 }
+
+var gpuBtn = document.getElementById("gpuBtn");
+if (gpuBtn) gpuBtn.onclick = function() {
+  gpuQuality = gpuQuality === "Ultra" ? "High" : (gpuQuality === "High" ? "Eco" : "Ultra");
+  state.gpuQuality = gpuQuality;
+  this.textContent = gpuQuality;
+  this.classList.toggle("active", gpuQuality !== "Eco");
+  saveState();
+};
+
 var neuralBtn = document.getElementById("neuralBtn");
-if (neuralBtn) {
-neuralBtn.onclick = function() {
-neuralActive = !neuralActive;
-neuralBtn.textContent = neuralActive ? "On (Hybrid)" : "Off";
-neuralBtn.classList.toggle("active", neuralActive);
-if (neuralActive) drawMessage("Hybrid Neural-Symbolic Engine Active (v8.03)", "bot");
+if (neuralBtn) neuralBtn.onclick = function() {
+  neuralActive = !neuralActive;
+  state.neuralActive = neuralActive;
+  this.textContent = neuralActive ? "On (Hybrid)" : "Off";
+  this.classList.toggle("active", neuralActive);
+  saveState();
+  if (neuralActive) drawMessage("**Hybrid Neural-Symbolic Engine Active (`v8.21`)**", "bot");
 };
-}
+
 var themeBtn = document.getElementById("themeBtn");
-if (themeBtn) {
-themeBtn.onclick = function() {
-var dark = document.body.classList.toggle("dark-mode");
-document.documentElement.classList.toggle("dark-mode", dark);
-this.textContent = dark ? "Dark" : "Light";
+if (themeBtn) themeBtn.onclick = function() {
+  var d = document.body.classList.toggle("dark-mode");
+  document.documentElement.classList.toggle("dark-mode", d);
+  state.darkMode = d;
+  this.textContent = d ? "Dark" : "Light";
+  saveState();
 };
-}
+
 var pBtn = document.getElementById("personaBtn");
 if (pBtn) {
-pBtn.textContent = personas.at(state.personaIdx || 0).label;
-pBtn.onclick = function() {
-state.personaIdx = ((state.personaIdx || 0) + 1) % personas.length;
-pBtn.textContent = personas.at(state.personaIdx).label;
-saveState();
-};
+  pBtn.textContent = personas.at(state.personaIdx || 0).label;
+  pBtn.onclick = function() {
+    state.personaIdx = ((state.personaIdx || 0) + 1) % personas.length;
+    pBtn.textContent = personas.at(state.personaIdx).label;
+    saveState();
+  };
 }
+
 var tints = new Array({ cls: "", label: "Studio Neutral" }, { cls: "tint-glacier", label: "Glacier Mist" }, { cls: "tint-sand", label: "Warm Sand" });
 var gtBtn = document.getElementById("glassThemeBtn");
 if (gtBtn) {
-gtBtn.onclick = function() {
-state.tintIdx = (state.tintIdx + 1) % tints.length;
-document.body.classList.remove("tint-glacier", "tint-sand");
-var cur = tints.at(state.tintIdx);
-if (cur.cls) document.body.classList.add(cur.cls);
-this.textContent = cur.label;
-saveState();
-};
+  gtBtn.onclick = function() {
+    state.tintIdx = (state.tintIdx + 1) % tints.length;
+    document.body.classList.remove("tint-glacier", "tint-sand");
+    var cur = tints.at(state.tintIdx);
+    if (cur.cls) document.body.classList.add(cur.cls);
+    this.textContent = cur.label;
+    saveState();
+  };
 }
+
 var voBtn = document.getElementById("voiceOutBtn");
-if (voBtn) {
-voBtn.onclick = function() {
-voiceEnabled = !voiceEnabled;
-this.textContent = voiceEnabled ? "On" : "Off";
-this.classList.toggle("active", voiceEnabled);
+if (voBtn) voBtn.onclick = function() {
+  voiceEnabled = !voiceEnabled;
+  state.voiceEnabled = voiceEnabled;
+  this.textContent = voiceEnabled ? "On" : "Off";
+  this.classList.toggle("active", voiceEnabled);
+  saveState();
 };
-}
+
 var xmasBtn = document.getElementById("xmasBtn");
 function applyXmas(on) {
-var old = document.getElementById("snowLayer");
-if (old) old.remove();
-if (xmasBtn) { xmasBtn.textContent = on ? "On" : "Off"; xmasBtn.classList.toggle("active", on); }
-if (on) {
-var layer = document.createElement("div");
-layer.id = "snowLayer";
-layer.className = "snow-layer";
-for (var i = 0; i < 24; i++) {
-var fl = document.createElement("div");
-fl.className = "snowflake";
-fl.textContent = "•";
-fl.style.left = (Math.random() * 100) + "%";
-fl.style.fontSize = (7 + Math.random() * 7) + "px";
-fl.style.animationDuration = (6 + Math.random() * 6) + "s";
-fl.style.animationDelay = (Math.random() * 5) + "s";
-layer.appendChild(fl);
-}
-document.body.appendChild(layer);
-}
+  var old = document.getElementById("snowLayer");
+  if (old) old.remove();
+  if (xmasBtn) { xmasBtn.textContent = on ? "On" : "Off"; xmasBtn.classList.toggle("active", on); }
+  if (on) {
+    var layer = document.createElement("div"); layer.id = "snowLayer"; layer.className = "snow-layer";
+    for (var i = 0; i < 24; i++) {
+      var fl = document.createElement("div"); fl.className = "snowflake"; fl.textContent = "•";
+      fl.style.left = (Math.random() * 100) + "%"; fl.style.fontSize = (7 + Math.random() * 7) + "px";
+      fl.style.animationDuration = (6 + Math.random() * 6) + "s"; fl.style.animationDelay = (Math.random() * 5) + "s";
+      layer.appendChild(fl);
+    }
+    document.body.appendChild(layer);
+  }
 }
 if (xmasBtn) xmasBtn.onclick = function() { state.xmas = !state.xmas; saveState(); applyXmas(state.xmas); };
+
 var expBtn = document.getElementById("exportBtn");
-if (expBtn) {
-expBtn.onclick = function() {
-var th = getActiveThread();
-var lines = th.msgs.map(function(m) { return m.who.toUpperCase() + ": " + m.text; }).join("\n\n");
-var a = document.createElement("a");
-a.href = URL.createObjectURL(new Blob(new Array(lines || "Empty"), { type: "text/plain" }));
-a.download = "Liquid-AI-v8.03-Session.txt";
-a.click();
+if (expBtn) expBtn.onclick = function() {
+  var th = getActiveThread();
+  var lines = th.msgs.map(function(m) { return m.who.toUpperCase() + ": " + m.text; }).join("\n\n");
+  var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(new Array(lines || "Empty"), { type: "text/plain" }));
+  a.download = "Liquid-AI-v8.21-Session.txt"; a.click();
 };
+
+var fileBtn = document.getElementById("fileBtn");
+var fileInput = document.getElementById("fileInput");
+if (fileBtn && fileInput) {
+  fileBtn.onclick = function(e) { e.preventDefault(); fileInput.click(); };
+  fileInput.onchange = function(e) {
+    var file = e.target.files && e.target.files.at(0);
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+      var text = String(ev.target.result || "");
+      var fName = file.name;
+      uploadedDoc = { name: fName, content: text };
+      var welcome = document.getElementById("welcomeState");
+      if (welcome) welcome.style.display = "none";
+      var th = getActiveThread();
+      th.msgs.push({ who: "user", text: "Attached **" + fName + "**" });
+      drawMessage("Attached **" + fName + "**", "user");
+      var summary = "**" + fName + "** indexed with TF-IDF Document Q&A. Ask any question about its contents!\n• Preview: " + cleanSentences(text, 2);
+      th.msgs.push({ who: "bot", text: summary }); saveState(); drawMessage(summary, "bot");
+    };
+    reader.readAsText(file); fileInput.value = "";
+  };
 }
+
+var micBtn = document.getElementById("micBtn");
+var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SpeechRec && micBtn) {
+  var rec = new SpeechRec(); rec.lang = "en-US";
+  micBtn.onclick = function() { micBtn.classList.add("listening"); rec.start(); };
+  rec.onresult = function(e) { micBtn.classList.remove("listening"); handleSend(e.results.at(0).at(0).transcript); };
+  rec.onerror = function() { micBtn.classList.remove("listening"); };
+}
+
 var newThreadBtn = document.getElementById("newThreadBtn");
-if (newThreadBtn) {
-newThreadBtn.onclick = function() {
-var id = "t" + Date.now();
-state.threads.unshift({ id: id, title: "Untitled Session", msgs: new Array() });
-state.activeId = id;
-saveState();
-loadActiveThread();
-};
-}
+if (newThreadBtn) newThreadBtn.onclick = function() { var id = "t" + Date.now(); state.threads.unshift({ id: id, title: "Untitled Session", msgs: new Array() }); state.activeId = id; saveState(); loadActiveThread(); };
+
 var sidebarBtn = document.getElementById("sidebarBtn");
-if (sidebarBtn) {
-sidebarBtn.onclick = function() {
-var sb = document.getElementById("chatSidebar");
-if (sb) sb.classList.toggle("hidden");
-};
-}
+if (sidebarBtn) sidebarBtn.onclick = function() { var sb = document.getElementById("chatSidebar"); if (sb) sb.classList.toggle("hidden"); };
+
 var updatesModal = document.getElementById("updatesModal");
 var changelogList = document.getElementById("changelogList");
 var releases = new Array(
@@ -781,7 +1120,12 @@ var releases = new Array(
   { ver: "v9.0b • Planned", name: "February 22, 2027", desc: "Desktop optimizations for macOS, Windows, and Linux." },
   { ver: "v9.0a • Planned", name: "February 1, 2027", desc: "Core performance preparation for v10.0." },
   { ver: "vNY • Next Planned Release", name: "January 1, 2027 — New Year Major Edition", desc: "Multi-document synthesis workspace, interactive spreadsheet tables, and expanded neural reasoning." },
-  { ver: "v8.03 • Current Release", name: "December 17, 2026 — Context-Locked Deductive Engine", desc: "Added context-locked follow-up memory, sentence-level question extraction, analytical assessment reasoning, and Statistics & Geometry solvers." },
+  { ver: "v8.21 • Current Release", name: "December 17, 2026 — Per-User Settings & Chat Sync", desc: "All workspace settings (Appearance, Surface Tint, GPU Quality, Hybrid Neural, Response Style, Spoken Output, Holiday Snow) and all chat sessions & pinned items now automatically save and restore per account." },
+  { ver: "v8.2", name: "Maxed-Out Intelligence & Upgraded Profiles", desc: "Added TF-IDF document Q&A, 118-element Periodic Table lookup, live Weather/Dictionary/Countries APIs, Interactive Function Grapher, Study Flashcard Quizzes, Slash / Command Menu, Multi-Layer Studio Art, and upgraded Account Profiles." },
+  { ver: "v8.12", name: "Liquid Glass Revamp & Controls Fix", desc: "Centered welcome card, specular glass orbs, and full Controls toggles." },
+  { ver: "v8.11", name: "GPU Ray-Tracing & $0.00 Plan", desc: "Introduced WebGL ray-tracing shader and Founder Unlimited $0.00 membership modal." },
+  { ver: "v8.10", name: "Accounts & Studio Canvas", desc: "Introduced Sign In / Sign Up accounts and atmospheric studio artwork." },
+  { ver: "v8.03", name: "Context-Locked Deductive Engine", desc: "Added multi-turn pronoun context resolution, sentence-level question extraction, analytical assessment reasoning, and Statistics & Geometry solvers." },
   { ver: "v8.02", name: "Hybrid Neural-Symbolic Engine", desc: "Added Hybrid Neural Engine toggle in Controls, creative story & idea synthesizer, and timeout-protected API pipeline." },
   { ver: "v8.01", name: "Einstein & Tesla Physics, Live Markets & Studio Canvas", desc: "Added Einstein relativity & Tesla electrical engineering solvers, Coinbase live crypto spot API, verified equity briefs, and HTML5 Studio Canvas art." },
   { ver: "v8.00c", name: "Dual-Engine Visuals & Photo Lookup", desc: "Introduced procedural canvas art rendering and ESPN team scoreboards." },
@@ -798,25 +1142,23 @@ var releases = new Array(
   { ver: "v1.0", name: "Initial Release", desc: "Client-side algebra solver and local memory." }
 );
 
+
 if (changelogList) {
-releases.forEach(function(r) {
-var card = document.createElement("div");
-card.className = "rel-card";
-var b = document.createElement("div"); b.className = "rel-badge"; b.textContent = r.ver;
-var h = document.createElement("h3"); h.textContent = r.name;
-var p = document.createElement("p"); p.textContent = r.desc;
-card.appendChild(b); card.appendChild(h); card.appendChild(p);
-changelogList.appendChild(card);
-});
+  releases.forEach(function(r) {
+    var card = document.createElement("div"); card.className = "rel-card";
+    var b = document.createElement("div"); b.className = "rel-badge"; b.textContent = r.ver;
+    var h = document.createElement("h3"); h.textContent = r.name;
+    var p = document.createElement("p"); p.textContent = r.desc;
+    card.appendChild(b); card.appendChild(h); card.appendChild(p);
+    changelogList.appendChild(card);
+  });
 }
+
 var updatesBtn = document.getElementById("updatesBtn");
 var closeModalBtn = document.getElementById("closeModalBtn");
-if (updatesBtn && updatesModal) {
-updatesBtn.onclick = function() { if (controlsPopover) controlsPopover.classList.remove("open"); updatesModal.classList.add("open"); };
-}
-if (closeModalBtn && updatesModal) {
-closeModalBtn.onclick = function() { updatesModal.classList.remove("open"); };
-updatesModal.onclick = function(e) { if (e.target === updatesModal) updatesModal.classList.remove("open"); };
-}
-applyXmas(Boolean(state.xmas));
+if (updatesBtn && updatesModal) updatesBtn.onclick = function() { if (controlsPopover) controlsPopover.classList.remove("open"); updatesModal.classList.add("open"); };
+if (closeModalBtn && updatesModal) { closeModalBtn.onclick = function() { updatesModal.classList.remove("open"); }; updatesModal.onclick = function(e) { if (e.target === updatesModal) updatesModal.classList.remove("open"); }; }
+
+initAuthAndPlans();
+applyUserPrefs(getUserPrefsSnapshot());
 loadActiveThread();
