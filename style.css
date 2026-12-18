@@ -135,7 +135,7 @@ body.dark-mode .welcome-state { background: linear-gradient(160deg, rgba(30, 41,
 .msg.bot { justify-content: flex-start; }
 
 .bubble {
-  max-width: 80%; padding: 13px 17px; border-radius: 20px; font-size: 0.88rem; line-height: 1.55;
+  max-width: 82%; padding: 13px 17px; border-radius: 20px; font-size: 0.88rem; line-height: 1.55;
   white-space: pre-wrap; word-break: break-word; box-shadow: var(--specular-edge), 0 8px 24px rgba(15, 23, 42, 0.07);
 }
 .msg.user .bubble { background: linear-gradient(135deg, #0071e3 0%, #0284c7 100%); color: #ffffff; border-bottom-right-radius: 6px; }
@@ -143,15 +143,24 @@ body.dark-mode .welcome-state { background: linear-gradient(160deg, rgba(30, 41,
 .bubble code { background: rgba(15, 23, 42, 0.08); padding: 2px 6px; border-radius: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 0.82rem; }
 body.dark-mode .bubble code { background: rgba(255, 255, 255, 0.14); }
 
+.glass-table-wrap { margin-top: 10px; overflow-x: auto; border-radius: 12px; border: 1px solid var(--subtle-line); }
+.glass-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; text-align: left; }
+.glass-table th, .glass-table td { padding: 8px 11px; border-bottom: 1px solid var(--subtle-line); }
+.glass-table th { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+
+.widget-box { margin-top: 10px; padding: 12px; border-radius: 14px; background: var(--accent-soft); border: 1px solid rgba(0, 113, 227, 0.22); }
+.widget-row { display: flex; gap: 8px; margin-top: 8px; }
+.mini-btn { padding: 5px 12px; border-radius: 8px; border: 1px solid var(--subtle-line); background: var(--glass-card); color: var(--ink-1); font-size: 0.76rem; font-weight: 600; cursor: pointer; }
+.clock-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+.clock-cell { padding: 9px 11px; border-radius: 12px; background: var(--glass-card); border: 1px solid var(--subtle-line); display: flex; justify-content: space-between; font-size: 0.8rem; }
+.note-pad { width: 100%; min-height: 95px; margin-top: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--subtle-line); background: var(--glass-card); color: var(--ink-1); font: inherit; resize: vertical; outline: none; }
+
 .visual-card-img, .graph-canvas {
   display: block; width: 100%; max-width: 460px; border-radius: 16px; margin-top: 10px;
   border: 1px solid var(--glass-border); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.18);
 }
 
-.quiz-card {
-  margin-top: 10px; padding: 12px 14px; border-radius: 14px; background: var(--accent-soft);
-  border: 1px solid rgba(0, 113, 227, 0.25); cursor: pointer;
-}
+.quiz-card { margin-top: 10px; padding: 12px 14px; border-radius: 14px; background: var(--accent-soft); border: 1px solid rgba(0, 113, 227, 0.25); cursor: pointer; }
 .quiz-card strong { display: block; margin-bottom: 4px; }
 
 .source-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -162,16 +171,13 @@ body.dark-mode .bubble code { background: rgba(255, 255, 255, 0.14); }
 .act-chip:hover { color: var(--ink-1); background: var(--glass-card); }
 
 .slash-menu {
-  position: absolute; bottom: 106px; left: 22px; width: 340px; max-width: 88%;
+  position: absolute; bottom: 106px; left: 22px; width: 350px; max-width: 88%; max-height: 260px; overflow-y: auto;
   background: var(--glass-popover); backdrop-filter: blur(28px); border: 1px solid var(--glass-border);
   border-radius: 16px; padding: 6px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
   display: none; flex-direction: column; gap: 3px; z-index: 60;
 }
 .slash-menu.open { display: flex; }
-.slash-menu button {
-  background: none; border: none; color: var(--ink-1); text-align: left; padding: 7px 10px;
-  border-radius: 10px; font-size: 0.78rem; cursor: pointer;
-}
+.slash-menu button { background: none; border: none; color: var(--ink-1); text-align: left; padding: 7px 10px; border-radius: 10px; font-size: 0.78rem; cursor: pointer; }
 .slash-menu button:hover { background: var(--accent-soft); color: var(--accent); }
 
 .suggestion-strip { display: flex; gap: 8px; padding: 6px 20px 10px; overflow-x: auto; flex-shrink: 0; }
