@@ -1,3 +1,51 @@
+(function generateLiquidAppIcons() {
+  var c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 512;
+  var ctx = c.getContext("2d");
+
+  var grad = ctx.createLinearGradient(0, 0, 512, 512);
+  grad.addColorStop(0, "#38bdf8");
+  grad.addColorStop(0.55, "#0071e3");
+  grad.addColorStop(1, "#1d4ed8");
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, 512, 512, 120);
+  ctx.fill();
+
+  var shine = ctx.createLinearGradient(0, 0, 0, 260);
+  shine.addColorStop(0, "rgba(255,255,255,0.45)");
+  shine.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = shine;
+  ctx.beginPath();
+  ctx.roundRect(14, 14, 484, 246, 108);
+  ctx.fill();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.moveTo(256, 94);
+  ctx.bezierCurveTo(256, 94, 142, 234, 142, 316);
+  ctx.arc(256, 316, 114, Math.PI, 0, true);
+  ctx.bezierCurveTo(370, 234, 256, 94, 256, 94);
+  ctx.closePath();
+  ctx.fill();
+
+  var pngUrl = c.toDataURL("image/png");
+  var oldIcons = document.querySelectorAll("link[rel*='icon']");
+  for (var i = 0; i < oldIcons.length; i++) oldIcons[i].remove();
+
+  var link = document.createElement("link");
+  link.rel = "icon";
+  link.type = "image/png";
+  link.href = pngUrl;
+  document.head.appendChild(link);
+
+  var appleLink = document.createElement("link");
+  appleLink.rel = "apple-touch-icon";
+  appleLink.href = pngUrl;
+  document.head.appendChild(appleLink);
+})();
 var chatStream = document.getElementById("chatStream");
 var chatForm = document.getElementById("chatForm");
 var userInput = document.getElementById("userInput");
@@ -8,10 +56,15 @@ var uploadedDoc = null;
 var neuralActive = false;
 var gpuQuality = "Ultra";
 
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(function() {});
+}
+
 var state = {
   currentUser: null,
   users: {},
   pins: new Array(),
+  notes: "Quick Workspace Notes:\n- Push Liquid AI v8.50 to GitHub Pages",
   personaIdx: 0,
   tintIdx: 0,
   darkMode: false,
@@ -24,7 +77,7 @@ var state = {
 };
 
 try {
-  var saved = localStorage.getItem("liquid_ai_v821_full");
+  var saved = localStorage.getItem("liquid_ai_v850_master");
   if (saved) state = Object.assign(state, JSON.parse(saved));
 } catch (e) {}
 
@@ -44,10 +97,11 @@ function saveState() {
   if (state.currentUser && state.users[state.currentUser]) {
     state.users[state.currentUser].threads = state.threads;
     state.users[state.currentUser].pins = state.pins;
+    state.users[state.currentUser].notes = state.notes;
     state.users[state.currentUser].activeId = state.activeId;
     state.users[state.currentUser].prefs = getUserPrefsSnapshot();
   }
-  try { localStorage.setItem("liquid_ai_v821_full", JSON.stringify(state)); } catch (e) {}
+  try { localStorage.setItem("liquid_ai_v850_master", JSON.stringify(state)); } catch (e) {}
 }
 
 function getActiveThread() {
@@ -150,7 +204,7 @@ function initAuthAndPlans() {
         '<div class="rel-card" style="border:1.5px solid var(--accent);">' +
           '<div class="rel-badge">ACTIVE TIER • FREE FOREVER</div>' +
           '<h3 style="font-size:1.15rem;margin:6px 0;">Liquid Founder Unlimited — $0.00 / mo</h3>' +
-          '<p style="margin:6px 0 12px;">All settings, chats, pins, TF-IDF document Q&A, Periodic Table, Grapher, GPU Ray-Tracing, and Studio Art synced per user at $0.00.</p>' +
+          '<p style="margin:6px 0 12px;">Includes Comparison Tables, Data Charts, Offline PWA App Mode, Share Links, Mini-Apps, TF-IDF Document Q&A, GPU Ray-Tracing, and Per-User Sync at $0.00.</p>' +
           '<button type="button" id="claimPlanBtn" class="tb-pill active" style="width:100%;padding:9px;">Active ($0.00 / mo)</button>' +
         '</div>' +
       '</div>' +
@@ -247,6 +301,7 @@ function initAuthAndPlans() {
     state.currentUser = null;
     state.threads = new Array({ id: "t1", title: "Untitled Session", msgs: new Array() });
     state.pins = new Array();
+    state.notes = "";
     state.activeId = "t1";
     applyUserPrefs({});
     saveState(); refreshAuthLabel(); loadActiveThread();
@@ -261,7 +316,7 @@ function initAuthAndPlans() {
     var errBox = document.getElementById("authError");
     if (authMode === "signup") {
       if (state.users[email]) { errBox.textContent = "Account already exists. Sign In instead."; return; }
-      state.users[email] = { name: name, bio: "Creator", pass: pass, threads: state.threads, pins: state.pins, activeId: state.activeId, prefs: getUserPrefsSnapshot() };
+      state.users[email] = { name: name, bio: "Creator", pass: pass, threads: state.threads, pins: state.pins, notes: state.notes, activeId: state.activeId, prefs: getUserPrefsSnapshot() };
       state.currentUser = email;
     } else {
       var acct = state.users[email];
@@ -269,6 +324,7 @@ function initAuthAndPlans() {
       state.currentUser = email;
       state.threads = acct.threads && acct.threads.length ? acct.threads : new Array({ id: "t1", title: "Untitled Session", msgs: new Array() });
       state.pins = acct.pins || new Array();
+      state.notes = acct.notes || "";
       state.activeId = acct.activeId || state.threads.at(0).id;
       applyUserPrefs(acct.prefs);
     }
@@ -277,92 +333,191 @@ function initAuthAndPlans() {
   };
   refreshAuthLabel();
 }
+
 /* =========================================================
-   2. STUDIO ART, GPU RAY-TRACER, TF-IDF, PERIODIC TABLE & STEM
+   2. TABLES, CHARTS, MINI-APPS, STUDIO ART & GPU RAY-TRACER
+   ========================================================= */
+function renderGlassTable(bubble, headers, rows) {
+  var wrap = document.createElement("div");
+  wrap.className = "glass-table-wrap";
+  var tbl = document.createElement("table");
+  tbl.className = "glass-table";
+  var thead = document.createElement("thead");
+  var trH = document.createElement("tr");
+  headers.forEach(function(h) { var th = document.createElement("th"); th.textContent = h; trH.appendChild(th); });
+  thead.appendChild(trH);
+  tbl.appendChild(thead);
+
+  var tbody = document.createElement("tbody");
+  rows.forEach(function(r) {
+    var tr = document.createElement("tr");
+    r.forEach(function(cell) { var td = document.createElement("td"); td.textContent = cell; tr.appendChild(td); });
+    tbody.appendChild(tr);
+  });
+  tbl.appendChild(tbody);
+  wrap.appendChild(tbl);
+  bubble.appendChild(wrap);
+}
+
+function renderDataChart(bubble, values) {
+  var canvas = document.createElement("canvas");
+  canvas.width = 440;
+  canvas.height = 230;
+  canvas.className = "graph-canvas";
+  bubble.appendChild(canvas);
+
+  var ctx = canvas.getContext("2d");
+  ctx.fillStyle = "rgba(15, 23, 42, 0.04)";
+  ctx.fillRect(0, 0, 440, 230);
+  var maxVal = Math.max.apply(null, values) || 1;
+  var barW = Math.max(18, Math.floor((380 / values.length) - 10));
+
+  values.forEach(function(val, idx) {
+    var bh = Math.round((val / maxVal) * 165);
+    var bx = 30 + idx * (barW + 10);
+    var by = 195 - bh;
+    var grad = ctx.createLinearGradient(0, by, 0, 195);
+    grad.addColorStop(0, "#38bdf8");
+    grad.addColorStop(1, "#0071e3");
+    ctx.fillStyle = grad;
+    ctx.fillRect(bx, by, barW, bh);
+    ctx.fillStyle = "#475569";
+    ctx.font = "600 11px -apple-system, sans-serif";
+    ctx.fillText(String(val), bx + 2, by - 5);
+  });
+}
+
+function renderMiniWidget(bubble, kind) {
+  if (kind === "pomodoro") {
+    var box = document.createElement("div");
+    box.className = "widget-box";
+    var timeEl = document.createElement("strong");
+    timeEl.style.fontSize = "1.25rem";
+    timeEl.textContent = "25:00 — Focus Session";
+    var row = document.createElement("div");
+    row.className = "widget-row";
+    var startB = document.createElement("button"); startB.type = "button"; startB.className = "mini-btn"; startB.textContent = "Start";
+    var resetB = document.createElement("button"); resetB.type = "button"; resetB.className = "mini-btn"; resetB.textContent = "Reset";
+    var secs = 1500, timer = null;
+    function fmt() { var m = Math.floor(secs / 60), s = secs % 60; timeEl.textContent = (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s + " — Focus Session"; }
+    startB.onclick = function() {
+      if (timer) { clearInterval(timer); timer = null; startB.textContent = "Resume"; return; }
+      startB.textContent = "Pause";
+      timer = setInterval(function() { if (secs > 0) { secs--; fmt(); } else { clearInterval(timer); } }, 1000);
+    };
+    resetB.onclick = function() { clearInterval(timer); timer = null; secs = 1500; fmt(); startB.textContent = "Start"; };
+    row.appendChild(startB); row.appendChild(resetB);
+    box.appendChild(timeEl); box.appendChild(row);
+    bubble.appendChild(box);
+  } else if (kind === "clock") {
+    var grid = document.createElement("div");
+    grid.className = "clock-grid";
+    var zones = new Array(
+      { name: "New York", tz: "America/New_York" },
+      { name: "London", tz: "Europe/London" },
+      { name: "Tokyo", tz: "Asia/Tokyo" },
+      { name: "San Francisco", tz: "America/Los_Angeles" }
+    );
+    function updateClocks() {
+      if (!document.body.contains(grid)) return;
+      grid.innerHTML = "";
+      zones.forEach(function(z) {
+        var cell = document.createElement("div"); cell.className = "clock-cell";
+        var tStr = new Date().toLocaleTimeString("en-US", { timeZone: z.tz, hour: "2-digit", minute: "2-digit" });
+        cell.innerHTML = "<span>" + z.name + "</span><strong>" + tStr + "</strong>";
+        grid.appendChild(cell);
+      });
+    }
+    updateClocks();
+    setInterval(updateClocks, 15000);
+    bubble.appendChild(grid);
+  } else if (kind === "notes") {
+    var pad = document.createElement("textarea");
+    pad.className = "note-pad";
+    pad.value = state.notes || "";
+    pad.placeholder = "Type notes here — automatically saved to your Liquid account...";
+    pad.oninput = function() { state.notes = pad.value; saveState(); };
+    bubble.appendChild(pad);
+  } else if (kind === "snake") {
+    var c = document.createElement("canvas");
+    c.width = 280; c.height = 200; c.className = "graph-canvas";
+    bubble.appendChild(c);
+    var ctx = c.getContext("2d");
+    var snake = new Array({ x: 7, y: 5 }), dir = { x: 1, y: 0 }, food = { x: 11, y: 5 };
+    document.addEventListener("keydown", function(e) {
+      if (!document.body.contains(c)) return;
+      if (e.key === "ArrowUp" && dir.y === 0) dir = { x: 0, y: -1 };
+      else if (e.key === "ArrowDown" && dir.y === 0) dir = { x: 0, y: 1 };
+      else if (e.key === "ArrowLeft" && dir.x === 0) dir = { x: -1, y: 0 };
+      else if (e.key === "ArrowRight" && dir.x === 0) dir = { x: 1, y: 0 };
+    });
+    var loop = setInterval(function() {
+      if (!document.body.contains(c)) { clearInterval(loop); return; }
+      var head = { x: (snake.at(0).x + dir.x + 14) % 14, y: (snake.at(0).y + dir.y + 10) % 10 };
+      snake.unshift(head);
+      if (head.x === food.x && head.y === food.y) food = { x: Math.floor(Math.random() * 14), y: Math.floor(Math.random() * 10) };
+      else snake.pop();
+      ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, 280, 200);
+      ctx.fillStyle = "#f43f5e"; ctx.fillRect(food.x * 20 + 2, food.y * 20 + 2, 16, 16);
+      ctx.fillStyle = "#38bdf8";
+      snake.forEach(function(seg) { ctx.fillRect(seg.x * 20 + 1, seg.y * 20 + 1, 18, 18); });
+    }, 150);
+  }
+}
+/* =========================================================
+   3. STUDIO ART, GPU RAY-TRACER, TF-IDF, PERIODIC TABLE & STEM
    ========================================================= */
 function renderStudioIllustration(bubble, promptText) {
   var canvas = document.createElement("canvas");
-  canvas.width = 480;
-  canvas.height = 300;
-  canvas.className = "visual-card-img";
+  canvas.width = 480; canvas.height = 300; canvas.className = "visual-card-img";
   bubble.appendChild(canvas);
-
   var ctx = canvas.getContext("2d");
   var low = promptText.toLowerCase();
 
   var sky = ctx.createLinearGradient(0, 0, 0, 215);
-  if (low.indexOf("sunset") !== -1 || low.indexOf("dusk") !== -1 || low.indexOf("gold") !== -1) {
+  if (low.indexOf("sunset") !== -1 || low.indexOf("dusk") !== -1) {
     sky.addColorStop(0, "#1e1b4b"); sky.addColorStop(0.5, "#be185d"); sky.addColorStop(1, "#fb923c");
-  } else if (low.indexOf("night") !== -1 || low.indexOf("space") !== -1 || low.indexOf("cyber") !== -1) {
+  } else if (low.indexOf("night") !== -1 || low.indexOf("space") !== -1) {
     sky.addColorStop(0, "#020617"); sky.addColorStop(0.6, "#0f172a"); sky.addColorStop(1, "#0284c7");
-  } else if (low.indexOf("forest") !== -1 || low.indexOf("green") !== -1) {
-    sky.addColorStop(0, "#064e3b"); sky.addColorStop(0.6, "#10b981"); sky.addColorStop(1, "#d1fae5");
   } else {
     sky.addColorStop(0, "#0369a1"); sky.addColorStop(0.6, "#38bdf8"); sky.addColorStop(1, "#e0f2fe");
   }
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 480, 300);
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, 480, 300);
 
-  if (low.indexOf("night") !== -1 || low.indexOf("space") !== -1 || low.indexOf("sunset") !== -1) {
-    ctx.fillStyle = "rgba(255,255,255,0.8)";
-    for (var s = 0; s < 40; s++) ctx.fillRect((s * 73) % 480, (s * 41) % 130, 1.8, 1.8);
-  }
   var halo = ctx.createRadialGradient(360, 82, 8, 360, 82, 75);
-  halo.addColorStop(0, "rgba(255,251,235,0.95)");
-  halo.addColorStop(0.4, "rgba(253,224,71,0.35)");
-  halo.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = halo;
-  ctx.beginPath(); ctx.arc(360, 82, 75, 0, Math.PI * 2); ctx.fill();
+  halo.addColorStop(0, "rgba(255,251,235,0.95)"); halo.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(360, 82, 75, 0, Math.PI * 2); ctx.fill();
 
-  ctx.fillStyle = "rgba(30, 41, 59, 0.48)";
+  ctx.fillStyle = "rgba(30, 41, 59, 0.5)";
   ctx.beginPath(); ctx.moveTo(0, 215); ctx.lineTo(120, 125); ctx.lineTo(240, 190); ctx.lineTo(375, 115); ctx.lineTo(480, 185); ctx.lineTo(480, 215); ctx.fill();
 
-  if (low.indexOf("city") !== -1 || low.indexOf("glass") !== -1 || low.indexOf("skyline") !== -1 || low.indexOf("cyber") !== -1) {
+  if (low.indexOf("city") !== -1 || low.indexOf("glass") !== -1 || low.indexOf("skyline") !== -1) {
     for (var b = 0; b < 15; b++) {
       var bx = b * 33, bh = 65 + ((b * 47) % 120);
-      ctx.fillStyle = b % 2 === 0 ? "rgba(15,23,42,0.92)" : "rgba(30,41,59,0.85)";
-      ctx.fillRect(bx, 215 - bh, 28, bh);
-      ctx.strokeStyle = "rgba(56,189,248,0.55)";
-      ctx.strokeRect(bx, 215 - bh, 28, bh);
+      ctx.fillStyle = "rgba(15,23,42,0.9)"; ctx.fillRect(bx, 215 - bh, 28, bh);
+      ctx.strokeStyle = "rgba(56,189,248,0.55)"; ctx.strokeRect(bx, 215 - bh, 28, bh);
       ctx.fillStyle = "rgba(253,224,71,0.75)";
-      for (var wy = 215 - bh + 8; wy < 206; wy += 13) {
-        ctx.fillRect(bx + 5, wy, 5, 6);
-        ctx.fillRect(bx + 17, wy, 5, 6);
-      }
+      for (var wy = 215 - bh + 8; wy < 206; wy += 13) { ctx.fillRect(bx + 5, wy, 5, 6); ctx.fillRect(bx + 17, wy, 5, 6); }
     }
   } else {
     ctx.fillStyle = "#0f172a";
     ctx.beginPath(); ctx.moveTo(0, 215); ctx.lineTo(85, 145); ctx.lineTo(215, 205); ctx.lineTo(345, 135); ctx.lineTo(480, 200); ctx.lineTo(480, 215); ctx.fill();
   }
 
-  var water = ctx.createLinearGradient(0, 215, 0, 300);
-  water.addColorStop(0, "rgba(15, 23, 42, 0.85)");
-  water.addColorStop(1, "rgba(2, 6, 23, 0.96)");
-  ctx.fillStyle = water;
-  ctx.fillRect(0, 215, 480, 85);
-
-  ctx.strokeStyle = "rgba(255,255,255,0.24)";
-  for (var r = 225; r < 285; r += 9) {
-    ctx.beginPath(); ctx.moveTo(30 + (r % 35), r); ctx.lineTo(440 - (r % 30), r); ctx.stroke();
-  }
-
-  ctx.fillStyle = "rgba(255,255,255,0.9)";
-  ctx.font = "600 11px -apple-system, sans-serif";
-  ctx.fillText("Liquid Studio Art v8.21 • " + promptText.slice(0, 40), 14, 288);
+  ctx.fillStyle = "rgba(2, 6, 23, 0.92)"; ctx.fillRect(0, 215, 480, 85);
+  ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.font = "600 11px -apple-system, sans-serif";
+  ctx.fillText("Liquid Studio Art v8.50 • " + promptText.slice(0, 40), 14, 288);
 }
 
 function renderGpuRayTracer(bubble) {
   var canvas = document.createElement("canvas");
-  canvas.width = 440;
-  canvas.height = 270;
-  canvas.className = "visual-card-img";
+  canvas.width = 440; canvas.height = 270; canvas.className = "visual-card-img";
   bubble.appendChild(canvas);
-
   var gl = canvas.getContext("webgl");
   if (!gl) { renderStudioIllustration(bubble, "Glass Orbs Studio"); return; }
 
-  var vsSrc = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
-  var fsSrc =
+  var vs = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
+  var fs =
     "precision highp float;uniform vec2 r;uniform float t;" +
     "float map(vec3 p){float d=p.y+1.0;" +
     "vec3 s1=vec3(sin(t)*1.05,0.12+cos(t*1.4)*0.18,3.2+cos(t)*0.7);" +
@@ -379,30 +534,20 @@ function renderGpuRayTracer(bubble) {
     "col+=att*mix(vec3(0.04,0.08,0.18),vec3(0.35,0.72,1.0),max(rd.y,0.0));break;}}" +
     "gl_FragColor=vec4(pow(col,vec3(0.4545)),1.0);}";
 
-  function compile(type, src) {
-    var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s;
-  }
+  function comp(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
   var prog = gl.createProgram();
-  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
-  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.attachShader(prog, comp(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, comp(gl.FRAGMENT_SHADER, fs));
   gl.linkProgram(prog); gl.useProgram(prog);
 
-  var buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(new Array(-1, -1, 1, -1, -1, 1, 1, 1)), gl.STATIC_DRAW);
-  var loc = gl.getAttribLocation(prog, "p");
-  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-
-  var uRes = gl.getUniformLocation(prog, "r");
-  var uTime = gl.getUniformLocation(prog, "t");
-  var start = performance.now();
+  var loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  var uRes = gl.getUniformLocation(prog, "r"), uTime = gl.getUniformLocation(prog, "t"), start = performance.now();
 
   function frame(now) {
     if (!document.body.contains(canvas)) return;
-    gl.uniform2f(uRes, canvas.width, canvas.height);
-    gl.uniform1f(uTime, (now - start) * 0.001);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    requestAnimationFrame(frame);
+    gl.uniform2f(uRes, canvas.width, canvas.height); gl.uniform1f(uTime, (now - start) * 0.001);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 }
@@ -477,14 +622,12 @@ function differentiatePolynomial(polyStr) {
 
 function solveLocalMath(input) {
   var low = input.toLowerCase().trim();
-
   var baseMatch = low.match(/(?:convert\s+)?(\d+)\s+to\s+(binary|hex|hexadecimal|octal)/);
   if (baseMatch) {
     var n = parseInt(baseMatch.at(1), 10), mode = baseMatch.at(2);
     var res = mode === "binary" ? n.toString(2) : (mode === "octal" ? n.toString(8) : n.toString(16).toUpperCase());
     return "**Base Conversion:** `" + n + "` in " + mode + " = `" + res + "`";
   }
-
   if (/(mean|median|std dev|standard deviation)\s+of\s+/i.test(low)) {
     var m = low.match(/-?\d+(?:\.\d+)?/g);
     if (m && m.length >= 2) {
@@ -496,24 +639,20 @@ function solveLocalMath(input) {
       return "**Statistics (`n=" + nums.length + "`):** Mean `" + mean.toFixed(3) + "` • Median `" + median + "` • Std Dev `" + sd.toFixed(3) + "`";
     }
   }
-
   var derivRegex = new RegExp("(?:derivative of|differentiate|d/dx)\\s*\\(?([0-9x+^.\\s-]+)\\)?");
   var derivMatch = low.match(derivRegex);
   if (derivMatch) {
     var d = differentiatePolynomial(derivMatch.at(1));
     if (d !== null) return "**Symbolic Derivative (`d/dx`):** `f'(x) = " + d + "`";
   }
-
   var ohmMatch = low.match(/ohm'?s?\s*law\s+(\d+(?:\.\d+)?)\s*v\s+(\d+(?:\.\d+)?)\s*a/);
   if (ohmMatch) {
     var v = parseFloat(ohmMatch.at(1)), a = parseFloat(ohmMatch.at(2));
     return "**Ohm's Law (`V = IR`):** Resistance `" + (v / a).toFixed(3) + " Ω` • Power `" + (v * a).toFixed(3) + " W`";
   }
-
   if (low.indexOf("e=mc2") !== -1 || low.indexOf("e = mc^2") !== -1) {
     return "**Einstein (`E = mc²`):** `1 kg = 8.98755 × 10¹⁶ Joules` (`c = 299,792,458 m/s`)";
   }
-
   var expr = low.split("solve").join("").split("calculate").join("").split("what is").join("").split("?").join("").split("×").join("*").split("÷").join("/").split("^").join("**").trim();
   if (/[0-9]/.test(expr) && /[+*/%-]/.test(expr) && expr.indexOf("=") === -1) {
     try {
@@ -525,7 +664,7 @@ function solveLocalMath(input) {
 }
 
 /* =========================================================
-   3. LIVE WEATHER, DICTIONARY, COUNTRIES, QUIZ & GRAPHER
+   4. LIVE APIS, GRAPHER, QUIZ & QUERY ROUTER
    ========================================================= */
 function speakText(text) {
   if (!voiceEnabled || !("speechSynthesis" in window)) return;
@@ -561,48 +700,6 @@ function extractMatchingSentences(fullText, questionLow, count) {
   return cleanSentences(fullText, count);
 }
 
-async function queryLiveWeather(cityRaw) {
-  var city = cityRaw.trim() || "New York";
-  var geo = await getJsonFast(u(["geocoding-api", "open-meteo", "com"], ["v1", "search"]) + "?name=" + encodeURIComponent(city) + "&count=1", 3000);
-  if (!geo || !geo.results || !geo.results.length) return null;
-  var loc = geo.results.at(0);
-  var w = await getJsonFast(u(["api", "open-meteo", "com"], ["v1", "forecast"]) + "?latitude=" + loc.latitude + "&longitude=" + loc.longitude + "&current_weather=true&temperature_unit=fahrenheit", 3000);
-  if (!w || !w.current_weather) return null;
-  return {
-    text: "**" + loc.name + ", " + (loc.country || "") + " Live Weather:**\n• **Temperature:** `" + w.current_weather.temperature + "°F`\n• **Wind Speed:** `" + w.current_weather.windspeed + " mph`",
-    sources: new Array({ label: "Open-Meteo Live", url: u(["open-meteo", "com"], [""]) })
-  };
-}
-
-async function queryDictionary(wordRaw) {
-  var word = wordRaw.replace(/[^a-zA-Z-]/g, "").toLowerCase();
-  if (!word) return null;
-  var d = await getJsonFast(u(["api", "dictionaryapi", "dev"], ["api", "v2", "entries", "en", word]), 3000);
-  if (!d || !Array.isArray(d) || !d.length) return null;
-  var entry = d.at(0);
-  var meaning = entry.meanings && entry.meanings.at(0);
-  var def = meaning && meaning.definitions && meaning.definitions.at(0) ? meaning.definitions.at(0).definition : "";
-  var syns = meaning && meaning.synonyms && meaning.synonyms.length ? meaning.synonyms.slice(0, 5).join(", ") : "None listed";
-  return {
-    text: "**Dictionary — `" + entry.word + "` (" + (meaning ? meaning.partOfSpeech : "word") + "):**\n• **Definition:** " + def + "\n• **Synonyms:** `" + syns + "`",
-    sources: new Array({ label: "Free Dictionary API", url: u(["dictionaryapi", "dev"], [""]) })
-  };
-}
-
-async function queryCountryInfo(nameRaw) {
-  var name = nameRaw.replace(/[?.!]+$/g, "").trim();
-  if (!name) return null;
-  var data = await getJsonFast(u(["restcountries", "com"], ["v3.1", "name", encodeURIComponent(name)]), 3000);
-  if (!data || !Array.isArray(data) || !data.length) return null;
-  var c = data.at(0);
-  var cap = c.capital ? c.capital.at(0) : "N/A";
-  var pop = c.population ? c.population.toLocaleString("en-US") : "N/A";
-  return {
-    text: "**Country Intelligence — " + c.name.common + ":**\n• **Capital:** `" + cap + "`\n• **Population:** `" + pop + "`\n• **Region:** " + (c.region || "Global"),
-    sources: new Array({ label: "REST Countries", url: u(["restcountries", "com"], [""]) })
-  };
-}
-
 async function queryDeepWikipedia(searchPhrase, originalQuestion, lockSubject) {
   var q = lockSubject || searchPhrase;
   var sData = await getJsonFast(u(["en", "wikipedia", "org"], ["w", "api.php"]) + "?action=query&list=search&srsearch=" + encodeURIComponent(q) + "&srlimit=3&format=json&origin=*", 3500);
@@ -632,24 +729,15 @@ async function queryDeepWikipedia(searchPhrase, originalQuestion, lockSubject) {
 
 function renderGraphWidget(bubble, exprStr) {
   var canvas = document.createElement("canvas");
-  canvas.width = 420;
-  canvas.height = 240;
-  canvas.className = "graph-canvas";
+  canvas.width = 420; canvas.height = 240; canvas.className = "graph-canvas";
   bubble.appendChild(canvas);
-
   var ctx = canvas.getContext("2d");
-  ctx.fillStyle = "rgba(15, 23, 42, 0.04)";
-  ctx.fillRect(0, 0, 420, 240);
+  ctx.fillStyle = "rgba(15, 23, 42, 0.04)"; ctx.fillRect(0, 0, 420, 240);
   ctx.strokeStyle = "rgba(100, 116, 139, 0.35)";
-  ctx.beginPath();
-  ctx.moveTo(0, 120); ctx.lineTo(420, 120);
-  ctx.moveTo(210, 0); ctx.lineTo(210, 240);
-  ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, 120); ctx.lineTo(420, 120); ctx.moveTo(210, 0); ctx.lineTo(210, 240); ctx.stroke();
 
   var jsExpr = exprStr.toLowerCase().split("^").join("**").split("sin(").join("Math.sin(").split("cos(").join("Math.cos(").split("tan(").join("Math.tan(").split("sqrt(").join("Math.sqrt(");
-  ctx.strokeStyle = "#0071e3";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
+  ctx.strokeStyle = "#0071e3"; ctx.lineWidth = 2.5; ctx.beginPath();
   var started = false;
   for (var px = 0; px <= 420; px += 2) {
     var x = (px - 210) / 24;
@@ -666,16 +754,11 @@ function renderGraphWidget(bubble, exprStr) {
 
 function renderQuizCards(bubble, title, sentences) {
   sentences.slice(0, 3).forEach(function(s, idx) {
-    var card = document.createElement("div");
-    card.className = "quiz-card";
-    var q = document.createElement("strong");
-    q.textContent = "Flashcard " + (idx + 1) + " (" + title + ") — Click to reveal fact";
-    var a = document.createElement("div");
-    a.style.display = "none";
-    a.textContent = s.slice(-1) === "." ? s : s + ".";
+    var card = document.createElement("div"); card.className = "quiz-card";
+    var q = document.createElement("strong"); q.textContent = "Flashcard " + (idx + 1) + " (" + title + ") — Click to reveal";
+    var a = document.createElement("div"); a.style.display = "none"; a.textContent = s.slice(-1) === "." ? s : s + ".";
     card.onclick = function() { a.style.display = a.style.display === "none" ? "block" : "none"; };
-    card.appendChild(q); card.appendChild(a);
-    bubble.appendChild(card);
+    card.appendChild(q); card.appendChild(a); bubble.appendChild(card);
   });
 }
 
@@ -685,41 +768,50 @@ async function generateIntelligentAnswer(rawQuery) {
   if (hasPronoun) cleaned = cleaned.replace(/\b(he|she|it|they|him|her)\b/gi, lastSubjectTitle);
   var low = cleaned.toLowerCase();
 
+  if (low === "pomodoro" || low === "timer") return { text: "**Pomodoro Focus Timer:**", widget: "pomodoro" };
+  if (low === "clock" || low === "world clock") return { text: "**Live World Clock:**", widget: "clock" };
+  if (low === "notes" || low === "sticky notes") return { text: "**Synced Workspace Sticky Notes:**", widget: "notes" };
+  if (low === "snake") return { text: "**Mini Snake (Use Arrow Keys):**", widget: "snake" };
+
+  if (low.indexOf("chart ") === 0) {
+    var nums = cleaned.match(/-?\d+(?:\.\d+)?/g);
+    if (nums && nums.length >= 2) return { text: "**Animated Data Chart:**", chartVals: nums.map(Number) };
+  }
+
   if (low.indexOf("graph ") === 0 || low.indexOf("plot ") === 0) {
     var fn = cleaned.replace(/^(graph|plot)\s+/i, "").trim();
     return { text: "**Interactive Function Plot (`y = " + fn + "`):**", graphExpr: fn };
   }
 
-  if (low.indexOf("raytrace") === 0) {
-    return { text: "**GPU Real-Time Ray-Tracer (`60 FPS WebGL`):**", useGpu: true };
-  }
+  if (low.indexOf("raytrace") === 0) return { text: "**GPU Real-Time Ray-Tracer (`60 FPS WebGL`):**", useGpu: true };
 
   if (/^(generate|create|draw|make)\s+/i.test(low)) {
     var prompt = cleaned.replace(/^(generate|create|draw|make)\s+(an?\s+)?(image|picture|art|scene|illustration)?\s*(of\s+)?/i, "").trim() || "Futuristic Glass City at Sunset";
-    return { text: "**Studio Artwork (`v8.21`):** `" + prompt + "`", artPrompt: prompt };
-  }
-
-  if (low.indexOf("element ") === 0 || low.indexOf("periodic ") === 0 || low.indexOf("atomic mass of ") === 0) {
-    var elRes = queryPeriodicTable(low.replace(/^(element|periodic|atomic mass of)\s+/i, "").trim());
-    if (elRes) return { text: elRes };
+    return { text: "**Studio Artwork (`v8.50`):** `" + prompt + "`", artPrompt: prompt };
   }
 
   if (low.indexOf("weather") !== -1) {
-    var city = cleaned.replace(/^(what is the |check )?weather\s*(in|for)?\s*/i, "").replace(/[?.!]+$/g, "");
-    var wRes = await queryLiveWeather(city);
-    if (wRes) return wRes;
+    var city = cleaned.replace(/^(what is the |check )?weather\s*(in|for)?\s*/i, "").replace(/[?.!]+$/g, "").trim() || "New York";
+    var geo = await getJsonFast(u(["geocoding-api", "open-meteo", "com"], ["v1", "search"]) + "?name=" + encodeURIComponent(city) + "&count=1", 3000);
+    if (geo && geo.results && geo.results.length) {
+      var loc = geo.results.at(0);
+      var w = await getJsonFast(u(["api", "open-meteo", "com"], ["v1", "forecast"]) + "?latitude=" + loc.latitude + "&longitude=" + loc.longitude + "&current_weather=true&temperature_unit=fahrenheit", 3000);
+      if (w && w.current_weather) {
+        return {
+          text: "**" + loc.name + " Live Weather:** `" + w.current_weather.temperature + "°F` • Wind `" + w.current_weather.windspeed + " mph`",
+          sources: new Array({ label: "Open-Meteo Live", url: u(["open-meteo", "com"], [""]) })
+        };
+      }
+    }
   }
 
-  if (low.indexOf("define ") === 0 || low.indexOf("meaning of ") === 0) {
-    var word = cleaned.replace(/^(define|meaning of|what is the definition of)\s+/i, "");
-    var dRes = await queryDictionary(word);
-    if (dRes) return dRes;
-  }
-
-  if (/^(population|capital|country)\s+(of\s+)?/i.test(low)) {
-    var cName = cleaned.replace(/^(what is the )?(population|capital|country)\s+(of\s+)?/i, "");
-    var cRes = await queryCountryInfo(cName);
-    if (cRes) return cRes;
+  if (low.indexOf("define ") === 0) {
+    var word = cleaned.replace(/^define\s+/i, "").replace(/[^a-zA-Z-]/g, "").toLowerCase();
+    var d = await getJsonFast(u(["api", "dictionaryapi", "dev"], ["api", "v2", "entries", "en", word]), 3000);
+    if (d && Array.isArray(d) && d.length) {
+      var m = d.at(0).meanings.at(0);
+      return { text: "**Dictionary — `" + d.at(0).word + "` (" + m.partOfSpeech + "):** " + m.definitions.at(0).definition };
+    }
   }
 
   if (low.indexOf("quiz ") === 0 || low.indexOf("flashcards ") === 0) {
@@ -740,10 +832,10 @@ async function generateIntelligentAnswer(rawQuery) {
     if (items.length === 2) {
       var pair = await Promise.all(new Array(queryDeepWikipedia(items.at(0).trim(), cleaned, null), queryDeepWikipedia(items.at(1).trim(), cleaned, null)));
       if (pair.at(0) && pair.at(1)) {
-        var leftTitle = pair.at(0).title;
-        var rightTitle = pair.at(1).title;
+        var tA = pair.at(0).title, tB = pair.at(1).title;
         return {
-          text: "**" + leftTitle + " vs. " + rightTitle + "**\n• **" + leftTitle + ":** " + pair.at(0).text + "\n• **" + rightTitle + ":** " + pair.at(1).text,
+          text: "**Side-by-Side Comparison Table:**",
+          table: { headers: new Array("Attribute", tA, tB), rows: new Array(new Array("Overview", pair.at(0).text, pair.at(1).text)) },
           sources: new Array(pair.at(0).source, pair.at(1).source)
         };
       }
@@ -758,17 +850,6 @@ async function generateIntelligentAnswer(rawQuery) {
     }
   }
 
-  if (/^(is there a chance|will |would |could |can |do you think)/i.test(low)) {
-    var locked = hasPronoun ? lastSubjectTitle : null;
-    var subj = await queryDeepWikipedia(locked || cleaned, cleaned, locked);
-    if (subj) {
-      return {
-        text: "**Analytical Assessment — " + subj.title + "**\n" + subj.text + "\n\nIn short, **" + subj.title + "** has a strong path forward when individual output aligns with major team achievements.",
-        sources: new Array(subj.source)
-      };
-    }
-  }
-
   var wantsImg = low.indexOf("show me") === 0 || low.indexOf("picture of") === 0;
   var subject = cleaned.replace(/^(can you |please |show me |picture of |tell me |explain |what is |who is |who was |when was )/gi, "").replace(/[?.!]+$/g, "").trim();
   if (!subject) return null;
@@ -779,9 +860,8 @@ async function generateIntelligentAnswer(rawQuery) {
   }
   return null;
 }
-
 /* =========================================================
-   4. RENDERER, SLASH MENU, FILE RAG & PER-USER CONTROLS
+   5. RENDERER, SHARE LINKS, SPOTLIGHT (CTRL+K) & CONTROLS
    ========================================================= */
 function drawMessage(text, who, opts) {
   opts = opts || {};
@@ -809,7 +889,10 @@ function drawMessage(text, who, opts) {
   }
   bub.innerHTML = c.join("");
 
-  if (opts.useGpu) renderGpuRayTracer(bub);
+  if (opts.table) renderGlassTable(bub, opts.table.headers, opts.table.rows);
+  else if (opts.chartVals) renderDataChart(bub, opts.chartVals);
+  else if (opts.widget) renderMiniWidget(bub, opts.widget);
+  else if (opts.useGpu) renderGpuRayTracer(bub);
   else if (opts.artPrompt) renderStudioIllustration(bub, opts.artPrompt);
   else if (opts.graphExpr) renderGraphWidget(bub, opts.graphExpr);
   else if (opts.quizData) renderQuizCards(bub, opts.quizData.title, opts.quizData.sentences);
@@ -834,13 +917,37 @@ function drawMessage(text, who, opts) {
   if (who === "bot" && text.indexOf("Thinking") === -1) {
     var bar = document.createElement("div");
     bar.className = "bubble-actions";
+
     var copyBtn = document.createElement("button");
     copyBtn.type = "button"; copyBtn.className = "act-chip"; copyBtn.textContent = "Copy";
-    copyBtn.onclick = function() { navigator.clipboard.writeText(text); copyBtn.textContent = "Copied"; setTimeout(function() { copyBtn.textContent = "Copy"; }, 1200); };
+    copyBtn.onclick = function() {
+      navigator.clipboard.writeText(text);
+      copyBtn.textContent = "Copied";
+      setTimeout(function() { copyBtn.textContent = "Copy"; }, 1200);
+    };
+
     var pinBtn = document.createElement("button");
     pinBtn.type = "button"; pinBtn.className = "act-chip"; pinBtn.textContent = "Pin";
-    pinBtn.onclick = function() { state.pins.unshift(text); saveState(); renderPinnedList(); pinBtn.textContent = "Pinned"; setTimeout(function() { pinBtn.textContent = "Pin"; }, 1200); };
-    bar.appendChild(copyBtn); bar.appendChild(pinBtn);
+    pinBtn.onclick = function() {
+      state.pins.unshift(text);
+      saveState(); renderPinnedList();
+      pinBtn.textContent = "Pinned";
+      setTimeout(function() { pinBtn.textContent = "Pin"; }, 1200);
+    };
+
+    var shareBtn = document.createElement("button");
+    shareBtn.type = "button"; shareBtn.className = "act-chip"; shareBtn.textContent = "Share";
+    shareBtn.onclick = function() {
+      var payload = encodeURIComponent(btoa(unescape(encodeURIComponent(text.slice(0, 600)))));
+      var link = window.location.origin + window.location.pathname + "#share=" + payload;
+      navigator.clipboard.writeText(link);
+      shareBtn.textContent = "Link Copied";
+      setTimeout(function() { shareBtn.textContent = "Share"; }, 1400);
+    };
+
+    bar.appendChild(copyBtn);
+    bar.appendChild(pinBtn);
+    bar.appendChild(shareBtn);
     bub.appendChild(bar);
   }
 
@@ -924,7 +1031,7 @@ async function handleSend(rawText) {
 
   var norm = clean.indexOf("/") === 0 ? clean.slice(1) : clean;
   if (norm.toLowerCase() === "help") {
-    var hTxt = "**Liquid AI v8.21 Capabilities**\n• **TF-IDF Document Q&A:** Click the paperclip to upload `.txt`, `.csv`, `.md`, or `.json` files and ask questions about them\n• **Interactive Grapher:** `graph sin(x) * 2`\n• **Periodic Table:** `element Gold` or `element 79`\n• **Live Weather, Dictionary & Countries:** `weather in New York`, `define serendipity`, `population of Japan`\n• **Study Flashcards:** `quiz Nikola Tesla`\n• **Studio Art & GPU Ray-Tracing:** `generate futuristic glass city at sunset` or `raytrace`";
+    var hTxt = "**Liquid AI v8.50 Capabilities**\n• **Comparison Tables & Charts:** `compare nuclear fission and fusion`, `chart 14, 28, 19, 42, 55`\n• **Workspace Mini-Apps:** `pomodoro`, `clock`, `notes`, `snake`\n• **TF-IDF & CSV Table Upload:** Click the paperclip to attach `.csv`, `.txt`, `.md`, or `.json` files\n• **Periodic Table & Calculus:** `element Gold`, `derivative of 3x^4 - 5x^2`, `graph sin(x) * 2`\n• **Share & Search:** Click **Share** on any response or press **Ctrl+K** to search";
     th.msgs.push({ who: "bot", text: hTxt }); saveState(); drawMessage(hTxt, "bot"); return;
   }
 
@@ -952,7 +1059,7 @@ async function handleSend(rawText) {
     }
 
     var res = await generateIntelligentAnswer(norm);
-    var outText = res ? res.text : "Try typing `/` for commands, or ask about science, math, weather, definitions, crypto, or studio art!";
+    var outText = res ? res.text : "Try typing `/` for commands, pressing `Ctrl+K` to search, or asking about any topic!";
     th.msgs.push({ who: "bot", text: outText, opts: res || {} });
     saveState();
     if (thinking && thinking.parentNode) thinking.parentNode.remove();
@@ -964,13 +1071,69 @@ async function handleSend(rawText) {
   }
 }
 
+/* =========================================================
+   6. SPOTLIGHT (CTRL+K), CSV PARSER, CONTROLS & RELEASE NOTES
+   ========================================================= */
+var spotlightModal = document.getElementById("spotlightModal");
+var spotlightBtn = document.getElementById("spotlightBtn");
+var spotlightInput = document.getElementById("spotlightInput");
+var spotlightResults = document.getElementById("spotlightResults");
+
+function openSpotlight() {
+  if (!spotlightModal) return;
+  spotlightModal.classList.add("open");
+  if (spotlightInput) { spotlightInput.value = ""; spotlightInput.focus(); }
+  renderSpotlightList("");
+}
+
+function renderSpotlightList(q) {
+  if (!spotlightResults) return;
+  spotlightResults.innerHTML = "";
+  var low = q.toLowerCase().trim();
+  var items = new Array(
+    { label: "Command: /compare nuclear fission and fusion", run: function() { handleSend("/compare nuclear fission and fusion"); } },
+    { label: "Command: /chart 14, 28, 19, 42, 55, 68", run: function() { handleSend("/chart 14, 28, 19, 42, 55, 68"); } },
+    { label: "Mini-App: Pomodoro Focus Timer", run: function() { handleSend("/pomodoro"); } },
+    { label: "Mini-App: Live World Clock", run: function() { handleSend("/clock"); } },
+    { label: "Mini-App: Synced Sticky Notes", run: function() { handleSend("/notes"); } },
+    { label: "Mini-App: Play Mini Snake", run: function() { handleSend("/snake"); } }
+  );
+  state.threads.forEach(function(th) {
+    items.push({ label: "Session: " + th.title, run: function() { state.activeId = th.id; saveState(); loadActiveThread(); } });
+  });
+  state.pins.forEach(function(p) {
+    items.push({ label: "Pinned: " + p.replace(/[*`]/g, "").slice(0, 52), run: function() { drawMessage(p, "bot"); } });
+  });
+
+  items.filter(function(it) { return !low || it.label.toLowerCase().indexOf(low) !== -1; }).slice(0, 10).forEach(function(it) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pop-action";
+    btn.style.width = "100%";
+    btn.textContent = it.label;
+    btn.onclick = function() { spotlightModal.classList.remove("open"); it.run(); };
+    spotlightResults.appendChild(btn);
+  });
+}
+
+if (spotlightBtn) spotlightBtn.onclick = openSpotlight;
+if (spotlightInput) spotlightInput.oninput = function() { renderSpotlightList(this.value); };
+var closeSpotlightBtn = document.getElementById("closeSpotlightBtn");
+if (closeSpotlightBtn && spotlightModal) closeSpotlightBtn.onclick = function() { spotlightModal.classList.remove("open"); };
+if (spotlightModal) spotlightModal.onclick = function(e) { if (e.target === spotlightModal) spotlightModal.classList.remove("open"); };
+
+document.addEventListener("keydown", function(e) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    openSpotlight();
+  }
+});
+
 if (chatForm) chatForm.onsubmit = function(e) { e.preventDefault(); var v = userInput.value; userInput.value = ""; handleSend(v); };
 
 var slashMenu = document.getElementById("slashMenu");
 if (userInput && slashMenu) {
-  userInput.oninput = function() {
-    slashMenu.classList.toggle("open", userInput.value.trim().indexOf("/") === 0);
-  };
+  userInput.oninput = function() { slashMenu.classList.toggle("open", userInput.value.trim().indexOf("/") === 0); };
   slashMenu.onclick = function(e) {
     var btn = e.target.closest("button");
     if (btn) { userInput.value = ""; slashMenu.classList.remove("open"); handleSend(btn.getAttribute("data-cmd")); }
@@ -990,67 +1153,44 @@ if (controlsBtn && controlsPopover) {
 var gpuBtn = document.getElementById("gpuBtn");
 if (gpuBtn) gpuBtn.onclick = function() {
   gpuQuality = gpuQuality === "Ultra" ? "High" : (gpuQuality === "High" ? "Eco" : "Ultra");
-  state.gpuQuality = gpuQuality;
-  this.textContent = gpuQuality;
-  this.classList.toggle("active", gpuQuality !== "Eco");
-  saveState();
+  state.gpuQuality = gpuQuality; this.textContent = gpuQuality; this.classList.toggle("active", gpuQuality !== "Eco"); saveState();
 };
 
 var neuralBtn = document.getElementById("neuralBtn");
 if (neuralBtn) neuralBtn.onclick = function() {
-  neuralActive = !neuralActive;
-  state.neuralActive = neuralActive;
-  this.textContent = neuralActive ? "On (Hybrid)" : "Off";
-  this.classList.toggle("active", neuralActive);
-  saveState();
-  if (neuralActive) drawMessage("**Hybrid Neural-Symbolic Engine Active (`v8.21`)**", "bot");
+  neuralActive = !neuralActive; state.neuralActive = neuralActive;
+  this.textContent = neuralActive ? "On (Hybrid)" : "Off"; this.classList.toggle("active", neuralActive); saveState();
+  if (neuralActive) drawMessage("**Hybrid Neural-Symbolic Engine Active (`v8.50`)**", "bot");
 };
 
 var themeBtn = document.getElementById("themeBtn");
 if (themeBtn) themeBtn.onclick = function() {
-  var d = document.body.classList.toggle("dark-mode");
-  document.documentElement.classList.toggle("dark-mode", d);
-  state.darkMode = d;
-  this.textContent = d ? "Dark" : "Light";
-  saveState();
+  var d = document.body.classList.toggle("dark-mode"); document.documentElement.classList.toggle("dark-mode", d);
+  state.darkMode = d; this.textContent = d ? "Dark" : "Light"; saveState();
 };
 
 var pBtn = document.getElementById("personaBtn");
 if (pBtn) {
   pBtn.textContent = personas.at(state.personaIdx || 0).label;
-  pBtn.onclick = function() {
-    state.personaIdx = ((state.personaIdx || 0) + 1) % personas.length;
-    pBtn.textContent = personas.at(state.personaIdx).label;
-    saveState();
-  };
+  pBtn.onclick = function() { state.personaIdx = ((state.personaIdx || 0) + 1) % personas.length; pBtn.textContent = personas.at(state.personaIdx).label; saveState(); };
 }
 
 var tints = new Array({ cls: "", label: "Studio Neutral" }, { cls: "tint-glacier", label: "Glacier Mist" }, { cls: "tint-sand", label: "Warm Sand" });
 var gtBtn = document.getElementById("glassThemeBtn");
-if (gtBtn) {
-  gtBtn.onclick = function() {
-    state.tintIdx = (state.tintIdx + 1) % tints.length;
-    document.body.classList.remove("tint-glacier", "tint-sand");
-    var cur = tints.at(state.tintIdx);
-    if (cur.cls) document.body.classList.add(cur.cls);
-    this.textContent = cur.label;
-    saveState();
-  };
-}
+if (gtBtn) gtBtn.onclick = function() {
+  state.tintIdx = (state.tintIdx + 1) % tints.length; document.body.classList.remove("tint-glacier", "tint-sand");
+  var cur = tints.at(state.tintIdx); if (cur.cls) document.body.classList.add(cur.cls); this.textContent = cur.label; saveState();
+};
 
 var voBtn = document.getElementById("voiceOutBtn");
 if (voBtn) voBtn.onclick = function() {
-  voiceEnabled = !voiceEnabled;
-  state.voiceEnabled = voiceEnabled;
-  this.textContent = voiceEnabled ? "On" : "Off";
-  this.classList.toggle("active", voiceEnabled);
-  saveState();
+  voiceEnabled = !voiceEnabled; state.voiceEnabled = voiceEnabled;
+  this.textContent = voiceEnabled ? "On" : "Off"; this.classList.toggle("active", voiceEnabled); saveState();
 };
 
 var xmasBtn = document.getElementById("xmasBtn");
 function applyXmas(on) {
-  var old = document.getElementById("snowLayer");
-  if (old) old.remove();
+  var old = document.getElementById("snowLayer"); if (old) old.remove();
   if (xmasBtn) { xmasBtn.textContent = on ? "On" : "Off"; xmasBtn.classList.toggle("active", on); }
   if (on) {
     var layer = document.createElement("div"); layer.id = "snowLayer"; layer.className = "snow-layer";
@@ -1070,7 +1210,7 @@ if (expBtn) expBtn.onclick = function() {
   var th = getActiveThread();
   var lines = th.msgs.map(function(m) { return m.who.toUpperCase() + ": " + m.text; }).join("\n\n");
   var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(new Array(lines || "Empty"), { type: "text/plain" }));
-  a.download = "Liquid-AI-v8.21-Session.txt"; a.click();
+  a.download = "Liquid-AI-v8.50-Session.txt"; a.click();
 };
 
 var fileBtn = document.getElementById("fileBtn");
@@ -1090,8 +1230,16 @@ if (fileBtn && fileInput) {
       var th = getActiveThread();
       th.msgs.push({ who: "user", text: "Attached **" + fName + "**" });
       drawMessage("Attached **" + fName + "**", "user");
-      var summary = "**" + fName + "** indexed with TF-IDF Document Q&A. Ask any question about its contents!\n• Preview: " + cleanSentences(text, 2);
-      th.msgs.push({ who: "bot", text: summary }); saveState(); drawMessage(summary, "bot");
+
+      if (fName.toLowerCase().slice(-4) === ".csv") {
+        var lines = text.trim().split("\n").slice(0, 8).map(function(l) { return l.split(","); });
+        var opts = lines.length > 1 ? { table: { headers: lines.at(0), rows: lines.slice(1) } } : {};
+        var msgCsv = "**CSV Table Loaded (`" + fName + "`):**";
+        th.msgs.push({ who: "bot", text: msgCsv, opts: opts }); saveState(); drawMessage(msgCsv, "bot", opts);
+      } else {
+        var summary = "**" + fName + "** indexed with TF-IDF Document Q&A. Ask any question about its contents!\n• Preview: " + cleanSentences(text, 2);
+        th.msgs.push({ who: "bot", text: summary }); saveState(); drawMessage(summary, "bot");
+      }
     };
     reader.readAsText(file); fileInput.value = "";
   };
@@ -1119,29 +1267,29 @@ var releases = new Array(
   { ver: "v10.0 • Planned", name: "March 1, 2027", desc: "Major milestone release." },
   { ver: "v9.0b • Planned", name: "February 22, 2027", desc: "Desktop optimizations for macOS, Windows, and Linux." },
   { ver: "v9.0a • Planned", name: "February 1, 2027", desc: "Core performance preparation for v10.0." },
-  { ver: "vNY • Next Planned Release", name: "January 1, 2027 — New Year Major Edition", desc: "Multi-document synthesis workspace, interactive spreadsheet tables, and expanded neural reasoning." },
-  { ver: "v8.21 • Current Release", name: "December 17, 2026 — Per-User Settings & Chat Sync", desc: "All workspace settings (Appearance, Surface Tint, GPU Quality, Hybrid Neural, Response Style, Spoken Output, Holiday Snow) and all chat sessions & pinned items now automatically save and restore per account." },
-  { ver: "v8.2", name: "Maxed-Out Intelligence & Upgraded Profiles", desc: "Added TF-IDF document Q&A, 118-element Periodic Table lookup, live Weather/Dictionary/Countries APIs, Interactive Function Grapher, Study Flashcard Quizzes, Slash / Command Menu, Multi-Layer Studio Art, and upgraded Account Profiles." },
+  { ver: "vNY • Next Planned Release", name: "January 1, 2027 — New Year Major Edition", desc: "Multi-document synthesis workspace and expanded neural reasoning." },
+  { ver: "v8.50 • Current Release", name: "December 18, 2026 — Tables, Charts, Offline PWA, Share Links & Mini-Apps", desc: "Added interactive comparison tables, CSV table parser, /chart visualizer, sw.js offline PWA app mode, #share URL links, /pomodoro, /clock, /notes, /snake mini-apps, and Ctrl+K Spotlight search." },
+  { ver: "v8.21", name: "Per-User Settings & Chat Sync", desc: "All workspace settings and chats automatically save per account." },
+  { ver: "v8.2", name: "Maxed-Out Intelligence & Upgraded Profiles", desc: "Added TF-IDF document Q&A, Periodic Table, live Weather/Dictionary/Countries APIs, Function Grapher, and Study Flashcards." },
   { ver: "v8.12", name: "Liquid Glass Revamp & Controls Fix", desc: "Centered welcome card, specular glass orbs, and full Controls toggles." },
-  { ver: "v8.11", name: "GPU Ray-Tracing & $0.00 Plan", desc: "Introduced WebGL ray-tracing shader and Founder Unlimited $0.00 membership modal." },
+  { ver: "v8.11", name: "GPU Ray-Tracing & $0.00 Plan", desc: "Introduced WebGL ray-tracing shader and Founder $0.00 membership modal." },
   { ver: "v8.10", name: "Accounts & Studio Canvas", desc: "Introduced Sign In / Sign Up accounts and atmospheric studio artwork." },
-  { ver: "v8.03", name: "Context-Locked Deductive Engine", desc: "Added multi-turn pronoun context resolution, sentence-level question extraction, analytical assessment reasoning, and Statistics & Geometry solvers." },
-  { ver: "v8.02", name: "Hybrid Neural-Symbolic Engine", desc: "Added Hybrid Neural Engine toggle in Controls, creative story & idea synthesizer, and timeout-protected API pipeline." },
-  { ver: "v8.01", name: "Einstein & Tesla Physics, Live Markets & Studio Canvas", desc: "Added Einstein relativity & Tesla electrical engineering solvers, Coinbase live crypto spot API, verified equity briefs, and HTML5 Studio Canvas art." },
+  { ver: "v8.03", name: "Context-Locked Deductive Engine", desc: "Added pronoun context locking and Statistics & Geometry solvers." },
+  { ver: "v8.02", name: "Hybrid Neural-Symbolic Engine", desc: "Added Hybrid Neural toggle and timeout-protected API pipeline." },
+  { ver: "v8.01", name: "Einstein & Tesla Physics & Live Markets", desc: "Added relativity, Ohm's Law, and Coinbase crypto spot API." },
   { ver: "v8.00c", name: "Dual-Engine Visuals & Photo Lookup", desc: "Introduced procedural canvas art rendering and ESPN team scoreboards." },
-  { ver: "v8.00b", name: "Symbolic Calculus, Image & Code Gen", desc: "Added polynomial derivatives, Simpson's rule integrals, factorials/combinations, and code generation." },
-  { ver: "v8.00a", name: "Multi-Source Intelligence Engine", desc: "Upgraded to parallel live sources (Wikipedia, DuckDuckGo, Open-Meteo) and fuzzy typo repair." },
-  { ver: "v7.99", name: "Studio Liquid Glass Redesign", desc: "Architectural frosted glass UI, unified Controls popover, and file attachment reader." },
-  { ver: "v7.51", name: "Math & Comprehension Engine", desc: "Added linear equation solver, scientific functions, and side-by-side topic comparisons." },
-  { ver: "v7.0", name: "Command Menu & Utilities", desc: "Added slash command autocomplete, summarization tools, and live trivia." },
-  { ver: "v6.0", name: "Workspace Mini-Apps", desc: "Added focus timer, task checklist, flashcards, and surface tint presets." },
+  { ver: "v8.00b", name: "Symbolic Calculus, Image & Code Gen", desc: "Added polynomial derivatives, Simpson's rule integrals, and code generation." },
+  { ver: "v8.00a", name: "Multi-Source Intelligence Engine", desc: "Upgraded to parallel live sources and fuzzy typo repair." },
+  { ver: "v7.99", name: "Studio Liquid Glass Redesign", desc: "Architectural frosted glass UI, Controls popover, and file reader." },
+  { ver: "v7.51", name: "Math & Comprehension Engine", desc: "Added linear equation solver and side-by-side comparisons." },
+  { ver: "v7.0", name: "Command Menu & Utilities", desc: "Added slash command autocomplete and summarization tools." },
+  { ver: "v6.0", name: "Workspace Mini-Apps", desc: "Added focus timer, checklist, flashcards, and surface tint presets." },
   { ver: "v5.0 • Archived", name: "Scrapped Prototype", desc: "Experimental build archived prior to v6.0." },
-  { ver: "v4.0", name: "Voice & Graphing", desc: "Added dictation, speech synthesis, interactive graphing canvas, and multi-thread sidebar." },
+  { ver: "v4.0", name: "Voice & Graphing", desc: "Added dictation, speech synthesis, graphing canvas, and multi-thread sidebar." },
   { ver: "v3.0", name: "Expanded Knowledge Index", desc: "Connected 500+ live data endpoints and athlete profiles." },
   { ver: "v2.0", name: "Translucent Glass Redesign", desc: "Introduced frosted backdrop blur and dark mode." },
   { ver: "v1.0", name: "Initial Release", desc: "Client-side algebra solver and local memory." }
 );
-
 
 if (changelogList) {
   releases.forEach(function(r) {
@@ -1162,3 +1310,12 @@ if (closeModalBtn && updatesModal) { closeModalBtn.onclick = function() { update
 initAuthAndPlans();
 applyUserPrefs(getUserPrefsSnapshot());
 loadActiveThread();
+
+if (window.location.hash && window.location.hash.indexOf("#share=") === 0) {
+  try {
+    var sharedText = decodeURIComponent(escape(atob(decodeURIComponent(window.location.hash.slice(7)))));
+    var welcome = document.getElementById("welcomeState");
+    if (welcome) welcome.style.display = "none";
+    drawMessage("**Shared Snapshot:**\n" + sharedText, "bot");
+  } catch (e) {}
+}
