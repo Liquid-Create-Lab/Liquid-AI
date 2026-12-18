@@ -15,22 +15,28 @@
         <button type="button" id="sidebarBtn" class="tb-icon-btn" title="Toggle Sidebar">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
         </button>
-        
+        <div class="app-identity">
           <div class="brand-mark" aria-hidden="true">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5C12 2.5 5 10.8 5 15.5a7 7 0 0 0 14 0C19 10.8 12 2.5 12 2.5z"/></svg>
           </div>
           <span class="app-name">Liquid AI</span>
-          <span class="release-tag">8.03</span>
+          <span class="release-tag">8.21</span>
         </div>
       </div>
 
       <div class="titlebar-right">
+        <button type="button" id="accountBtn" class="tb-pill">Sign In</button>
+        <button type="button" id="planBtn" class="tb-pill">Membership ($0.00)</button>
         <button type="button" id="controlsBtn" class="tb-pill">Controls</button>
       </div>
 
       <div class="controls-popover" id="controlsPopover">
         <div class="pop-row">
-          <span>Neural Engine</span>
+          <span>GPU Ray-Tracing</span>
+          <button type="button" id="gpuBtn" class="tb-pill active">Ultra</button>
+        </div>
+        <div class="pop-row">
+          <span>Hybrid Neural</span>
           <button type="button" id="neuralBtn" class="tb-pill">Off</button>
         </div>
         <div class="pop-row">
@@ -55,7 +61,7 @@
         </div>
         <div class="pop-divider"></div>
         <button type="button" id="exportBtn" class="pop-action">Export Transcript (.txt)</button>
-        <button type="button" id="updatesBtn" class="pop-action">Release Notes (v8.03)</button>
+        <button type="button" id="updatesBtn" class="pop-action">Release Notes (v8.21)</button>
       </div>
     </header>
 
@@ -82,32 +88,44 @@
       <div class="conversation-pane">
         <div class="welcome-state" id="welcomeState">
           <h1>What are we working on?</h1>
-          <p>Context-aware research, statistics &amp; calculus, Einstein &amp; Tesla physics, live markets, code, or AI studio visuals.</p>
+          <p>Per-user synced workspace with TF-IDF document Q&amp;A, Periodic Table, calculus, live weather &amp; markets, interactive graphing, and GPU studio art.</p>
         </div>
 
         <section class="message-feed" id="chatStream"></section>
 
+        <div class="slash-menu" id="slashMenu">
+          <button type="button" data-cmd="/graph sin(x) * x"><strong>/graph</strong> — Plot interactive function graph</button>
+          <button type="button" data-cmd="/compare nuclear fission and fusion"><strong>/compare</strong> — Side-by-side topic comparison</button>
+          <button type="button" data-cmd="/weather New York"><strong>/weather</strong> — Real-time city weather</button>
+          <button type="button" data-cmd="/define serendipity"><strong>/define</strong> — Live dictionary &amp; synonyms</button>
+          <button type="button" data-cmd="/element Gold"><strong>/element</strong> — 118-element Periodic Table lookup</button>
+          <button type="button" data-cmd="/quiz Nikola Tesla"><strong>/quiz</strong> — Interactive study flashcards</button>
+          <button type="button" data-cmd="/generate futuristic glass city at sunset"><strong>/generate</strong> — High-definition studio artwork</button>
+          <button type="button" data-cmd="/raytrace"><strong>/raytrace</strong> — 60fps WebGL GPU ray-traced scene</button>
+        </div>
+
         <div class="suggestion-strip" id="quickBar">
-          <button type="button" data-q="mean, median, std dev of 12, 18, 25, 30, 45">Stats Analyzer</button>
-          <button type="button" data-q="derivative of 3x^4 - 5x^2 + 7x">Calculus d/dx</button>
-          <button type="button" data-q="Bitcoin price">Bitcoin Price</button>
-          <button type="button" data-q="show me Nikola Tesla">Nikola Tesla</button>
+          <button type="button" data-q="generate futuristic glass city at sunset">Studio Art</button>
+          <button type="button" data-q="graph sin(x) * 2">Plot Graph</button>
           <button type="button" data-q="compare nuclear fission and fusion">Compare Topics</button>
-          <button type="button" data-q="generate image of a futuristic glass city at sunset">Generate Image</button>
-          <button type="button" data-q="/help">All Capabilities</button>
+          <button type="button" data-q="weather in New York">Live Weather</button>
+          <button type="button" data-q="element Gold">Periodic Table</button>
+          <button type="button" data-q="quiz Nikola Tesla">Study Quiz</button>
+          <button type="button" data-q="Bitcoin price">Bitcoin Price</button>
+          <button type="button" data-q="/help">All Commands</button>
         </div>
 
         <form class="composer-dock" id="chatForm">
-          <button type="button" id="fileBtn" class="composer-icon" title="Attach .txt, .csv, .json, or .md file">
+          <button type="button" id="fileBtn" class="composer-icon" title="Attach .txt, .csv, .json, or .md file for TF-IDF Q&A">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
           </button>
           <input type="file" id="fileInput" accept=".txt,.csv,.json,.md,.js,.html,.css" style="display:none;" />
 
-          <button type="button" id="micBtn" class="composer-icon" title="Dictate">
+          <button type="button" id="micBtn" class="composer-icon" title="Voice Dictation">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
           </button>
 
-          <input type="text" id="userInput" placeholder="Ask Liquid AI anything — STEM, live markets, follow-ups, code, or art..." autocomplete="off" />
+          <input type="text" id="userInput" placeholder="Ask anything or type / for commands..." autocomplete="off" />
           <button type="submit" class="send-circle" aria-label="Send message">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
           </button>
