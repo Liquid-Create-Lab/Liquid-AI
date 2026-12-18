@@ -3,11 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" type="image/png" href="icon.png?v=850" />
-<link rel="apple-touch-icon" href="icon.png?v=850" />
-
-
   <title>Liquid AI — Personal Intelligence Workspace</title>
+  <link rel="icon" type="image/png" href="icon.png?v=851" />
+  <link rel="apple-touch-icon" href="icon.png?v=851" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0071e3" />
   <link rel="stylesheet" href="style.css" />
@@ -24,7 +22,7 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5C12 2.5 5 10.8 5 15.5a7 7 0 0 0 14 0C19 10.8 12 2.5 12 2.5z"/></svg>
           </div>
           <span class="app-name">Liquid AI</span>
-          <span class="release-tag">8.50</span>
+          <span class="release-tag">8.51</span>
         </div>
       </div>
 
@@ -37,12 +35,8 @@
 
       <div class="controls-popover" id="controlsPopover">
         <div class="pop-row">
-          <span>GPU Ray-Tracing</span>
-          <button type="button" id="gpuBtn" class="tb-pill active">Ultra</button>
-        </div>
-        <div class="pop-row">
-          <span>Hybrid Neural</span>
-          <button type="button" id="neuralBtn" class="tb-pill">Off</button>
+          <span>Accent Color</span>
+          <button type="button" id="accentBtn" class="tb-pill active">Ocean Blue</button>
         </div>
         <div class="pop-row">
           <span>Appearance</span>
@@ -51,6 +45,14 @@
         <div class="pop-row">
           <span>Surface Tint</span>
           <button type="button" id="glassThemeBtn" class="tb-pill">Studio Neutral</button>
+        </div>
+        <div class="pop-row">
+          <span>GPU Ray-Tracing</span>
+          <button type="button" id="gpuBtn" class="tb-pill active">Ultra</button>
+        </div>
+        <div class="pop-row">
+          <span>Hybrid Neural</span>
+          <button type="button" id="neuralBtn" class="tb-pill">Off</button>
         </div>
         <div class="pop-row">
           <span>Response Style</span>
@@ -66,14 +68,15 @@
         </div>
         <div class="pop-divider"></div>
         <button type="button" id="exportBtn" class="pop-action">Export Transcript (.txt)</button>
-        <button type="button" id="updatesBtn" class="pop-action">Release Notes (v8.50)</button>
+        <button type="button" id="clearAllBtn" class="pop-action" style="color:#ef4444;">Clear All Sessions</button>
+        <button type="button" id="updatesBtn" class="pop-action">Release Notes (v8.51)</button>
       </div>
     </header>
 
     <div class="workspace-split">
       <aside class="nav-sidebar" id="chatSidebar">
         <div class="sidebar-header">
-          <span class="section-label">Sessions</span>
+          <span class="section-label">Sessions (2× Click Rename)</span>
           <button type="button" id="newThreadBtn" class="new-chat-icon" title="New Session">+</button>
         </div>
         <div class="thread-list" id="threadList"></div>
@@ -93,12 +96,14 @@
       <div class="conversation-pane">
         <div class="welcome-state" id="welcomeState">
           <h1>What are we working on?</h1>
-          <p>Comparison tables, interactive charts, TF-IDF document Q&amp;A, Periodic Table, live weather &amp; markets, workspace mini-apps, and per-user cloud sync.</p>
+          <p>Comparison tables, data charts, unit conversions, TF-IDF document Q&amp;A, Periodic Table, workspace mini-apps, and per-user synced themes.</p>
         </div>
 
         <section class="message-feed" id="chatStream"></section>
 
         <div class="slash-menu" id="slashMenu">
+          <button type="button" data-cmd="/keys"><strong>/keys</strong> — Keyboard shortcut cheat sheet</button>
+          <button type="button" data-cmd="72 F to C"><strong>/convert</strong> — Unit &amp; temperature converter</button>
           <button type="button" data-cmd="/compare nuclear fission and fusion"><strong>/compare</strong> — Side-by-side comparison table</button>
           <button type="button" data-cmd="/chart 14, 28, 19, 42, 55, 68"><strong>/chart</strong> — Animated data bar chart</button>
           <button type="button" data-cmd="/graph sin(x) * 2"><strong>/graph</strong> — Interactive function plotter</button>
@@ -115,14 +120,13 @@
         </div>
 
         <div class="suggestion-strip" id="quickBar">
+          <button type="button" data-q="72 F to C">72°F → °C</button>
           <button type="button" data-q="compare nuclear fission and fusion">Compare Table</button>
           <button type="button" data-q="chart 14, 28, 19, 42, 55, 68">Data Chart</button>
           <button type="button" data-q="pomodoro">Focus Timer</button>
-          <button type="button" data-q="clock">World Clock</button>
           <button type="button" data-q="notes">Sticky Notes</button>
           <button type="button" data-q="generate futuristic glass city at sunset">Studio Art</button>
-          <button type="button" data-q="weather in New York">Live Weather</button>
-          <button type="button" data-q="Bitcoin price">Bitcoin Price</button>
+          <button type="button" data-q="/keys">Shortcuts</button>
           <button type="button" data-q="/help">All Commands</button>
         </div>
 
@@ -136,7 +140,8 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
           </button>
 
-          <input type="text" id="userInput" placeholder="Ask anything, press Ctrl+K to search, or type / for commands..." autocomplete="off" />
+          <input type="text" id="userInput" placeholder="Ask anything, press ↑ for last prompt, Ctrl+K to search, or / for commands..." autocomplete="off" />
+          <span id="charBadge" style="display:none;font-size:0.7rem;color:var(--ink-3);font-weight:600;padding:2px 7px;border-radius:999px;background:var(--subtle-line);">0c</span>
           <button type="submit" class="send-circle" aria-label="Send message">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
           </button>
