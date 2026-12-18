@@ -1,4 +1,4 @@
-var CACHE_NAME = "liquid-ai-v850-icon";
+var CACHE_NAME = "liquid-ai-v851-polish";
 var ASSETS = new Array("./", "./index.html", "./style.css", "./script.js", "./manifest.json", "./icon.png");
 
 self.addEventListener("install", function(e) {
