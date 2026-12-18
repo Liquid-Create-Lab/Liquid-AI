@@ -133,6 +133,15 @@ var personas = new Array(
   { label: "Direct", prefix: "" },
   { label: "Step-by-Step", prefix: "Step-by-Step Reasoning:\n\n" }
 );
+var accents = new Array(
+  { label: "Ocean Blue", hex: "#0071e3", soft: "rgba(0, 113, 227, 0.14)" },
+  { label: "Emerald Mint", hex: "#059669", soft: "rgba(5, 150, 105, 0.14)" },
+  { label: "Sunset Coral", hex: "#e11d48", soft: "rgba(225, 29, 72, 0.14)" },
+  { label: "Royal Violet", hex: "#7c3aed", soft: "rgba(124, 58, 237, 0.14)" },
+  { label: "Graphite", hex: "#334155", soft: "rgba(51, 65, 85, 0.14)" }
+);
+var promptHistory = new Array();
+var historyCursor = -1;
 
 function applyUserPrefs(prefs) {
   prefs = prefs || {};
@@ -143,6 +152,12 @@ function applyUserPrefs(prefs) {
   state.neuralActive = Boolean(prefs.neuralActive);
   state.voiceEnabled = Boolean(prefs.voiceEnabled);
   state.xmas = Boolean(prefs.xmas);
+  state.accentIdx = prefs.accentIdx || 0;
+  var curAcc = accents.at(state.accentIdx) || accents.at(0);
+  document.documentElement.style.setProperty("--accent", curAcc.hex);
+  document.documentElement.style.setProperty("--accent-soft", curAcc.soft);
+  var accentBtn = document.getElementById("accentBtn");
+  if (accentBtn) accentBtn.textContent = curAcc.label;
 
   gpuQuality = state.gpuQuality;
   neuralActive = state.neuralActive;
@@ -619,9 +634,25 @@ function differentiatePolynomial(polyStr) {
   }
   return out.length ? out.join(" + ").split("+ -").join("- ") : "0";
 }
-
+  
 function solveLocalMath(input) {
   var low = input.toLowerCase().trim();
+    var unitMatch = low.match(/^(-?\d+(?:\.\d+)?)\s*°?\s*(f|fahrenheit|c|celsius|km|kilometers|mi|miles|lbs|pounds|kg|kilograms|gb|mb|hours|hrs|minutes|mins)\s+(?:to|in)\s+°?\s*(f|fahrenheit|c|celsius|km|kilometers|mi|miles|lbs|pounds|kg|kilograms|gb|mb|seconds|secs|minutes|mins)$/);
+  if (unitMatch) {
+    var val = parseFloat(unitMatch.at(1)), u1 = unitMatch.at(2), u2 = unitMatch.at(3), out = null;
+    if ((u1 === "f" || u1 === "fahrenheit") && (u2 === "c" || u2 === "celsius")) out = ((val - 32) * 5 / 9).toFixed(2) + " °C";
+    else if ((u1 === "c" || u1 === "celsius") && (u2 === "f" || u2 === "fahrenheit")) out = ((val * 9 / 5) + 32).toFixed(2) + " °F";
+    else if ((u1 === "km" || u1 === "kilometers") && (u2 === "mi" || u2 === "miles")) out = (val * 0.621371).toFixed(3) + " miles";
+    else if ((u1 === "mi" || u1 === "miles") && (u2 === "km" || u2 === "kilometers")) out = (val * 1.60934).toFixed(3) + " km";
+    else if ((u1 === "lbs" || u1 === "pounds") && (u2 === "kg" || u2 === "kilograms")) out = (val * 0.453592).toFixed(3) + " kg";
+    else if ((u1 === "kg" || u1 === "kilograms") && (u2 === "lbs" || u2 === "pounds")) out = (val * 2.20462).toFixed(3) + " lbs";
+    else if (u1 === "gb" && u2 === "mb") out = (val * 1024).toLocaleString() + " MB";
+    else if (u1 === "mb" && u2 === "gb") out = (val / 1024).toFixed(4) + " GB";
+    else if ((u1 === "hours" || u1 === "hrs") && (u2 === "seconds" || u2 === "secs")) out = (val * 3600).toLocaleString() + " seconds";
+    else if ((u1 === "minutes" || u1 === "mins") && (u2 === "seconds" || u2 === "secs")) out = (val * 60).toLocaleString() + " seconds";
+    if (out) return "**Unit Conversion:** `" + val + " " + u1 + "` = **`" + out + "`**";
+  }
+
   var baseMatch = low.match(/(?:convert\s+)?(\d+)\s+to\s+(binary|hex|hexadecimal|octal)/);
   if (baseMatch) {
     var n = parseInt(baseMatch.at(1), 10), mode = baseMatch.at(2);
@@ -988,6 +1019,12 @@ function renderSidebar() {
     row.className = "thread-row" + (th.id === state.activeId ? " active" : "");
     var btn = document.createElement("button"); btn.type = "button"; btn.className = "thread-title-btn"; btn.textContent = th.title;
     btn.onclick = function() { state.activeId = th.id; saveState(); loadActiveThread(); };
+        btn.ondblclick = function(e) {
+      e.stopPropagation();
+      var nextName = prompt("Rename session:", th.title);
+      if (nextName && nextName.trim()) { th.title = nextName.trim().slice(0, 32); saveState(); renderSidebar(); }
+    };
+
     var del = document.createElement("button"); del.type = "button"; del.className = "thread-del-btn"; del.textContent = "×";
     del.onclick = function(e) {
       e.stopPropagation();
@@ -1033,6 +1070,22 @@ async function handleSend(rawText) {
   if (norm.toLowerCase() === "help") {
     var hTxt = "**Liquid AI v8.50 Capabilities**\n• **Comparison Tables & Charts:** `compare nuclear fission and fusion`, `chart 14, 28, 19, 42, 55`\n• **Workspace Mini-Apps:** `pomodoro`, `clock`, `notes`, `snake`\n• **TF-IDF & CSV Table Upload:** Click the paperclip to attach `.csv`, `.txt`, `.md`, or `.json` files\n• **Periodic Table & Calculus:** `element Gold`, `derivative of 3x^4 - 5x^2`, `graph sin(x) * 2`\n• **Share & Search:** Click **Share** on any response or press **Ctrl+K** to search";
     th.msgs.push({ who: "bot", text: hTxt }); saveState(); drawMessage(hTxt, "bot"); return;
+  }
+  if (norm.toLowerCase() === "keys" || norm === "?") {
+    var kOpts = {
+      table: {
+        headers: new Array("Shortcut / Command", "Action"),
+        rows: new Array(
+          new Array("Ctrl + K / Cmd + K", "Open Spotlight Quick Search"),
+          new Array("Up Arrow (↑) in input", "Recall previous prompt"),
+          new Array("Double-click session title", "Rename session in sidebar"),
+          new Array("/ (Slash)", "Open interactive command menu"),
+          new Array("Arrow Keys (in /snake)", "Steer mini Snake game")
+        )
+      }
+    };
+    var kTxt = "**Keyboard Shortcuts & Quick Gestures (`v8.51`):**";
+    th.msgs.push({ who: "bot", text: kTxt, opts: kOpts }); saveState(); drawMessage(kTxt, "bot", kOpts); return;
   }
 
   var thinking = drawMessage("Thinking...", "bot");
@@ -1306,6 +1359,49 @@ var updatesBtn = document.getElementById("updatesBtn");
 var closeModalBtn = document.getElementById("closeModalBtn");
 if (updatesBtn && updatesModal) updatesBtn.onclick = function() { if (controlsPopover) controlsPopover.classList.remove("open"); updatesModal.classList.add("open"); };
 if (closeModalBtn && updatesModal) { closeModalBtn.onclick = function() { updatesModal.classList.remove("open"); }; updatesModal.onclick = function(e) { if (e.target === updatesModal) updatesModal.classList.remove("open"); }; }
+var accentBtn = document.getElementById("accentBtn");
+if (accentBtn) accentBtn.onclick = function() {
+  state.accentIdx = ((state.accentIdx || 0) + 1) % accents.length;
+  applyUserPrefs(getUserPrefsSnapshot());
+  saveState();
+};
+
+var clearAllBtn = document.getElementById("clearAllBtn");
+if (clearAllBtn) clearAllBtn.onclick = function() {
+  if (!confirm("Clear all sessions in this workspace?")) return;
+  state.threads = new Array({ id: "t" + Date.now(), title: "Untitled Session", msgs: new Array() });
+  state.activeId = state.threads.at(0).id;
+  saveState(); loadActiveThread();
+  if (controlsPopover) controlsPopover.classList.remove("open");
+};
+
+var charBadge = document.getElementById("charBadge");
+if (userInput) {
+  userInput.addEventListener("input", function() {
+    var len = userInput.value.length;
+    if (charBadge) {
+      charBadge.style.display = len > 0 ? "inline-block" : "none";
+      charBadge.textContent = len + "c";
+    }
+  });
+  userInput.addEventListener("keydown", function(e) {
+    if (e.key === "ArrowUp" && promptHistory.length > 0) {
+      if (historyCursor < promptHistory.length - 1) historyCursor++;
+      userInput.value = promptHistory.at(promptHistory.length - 1 - historyCursor);
+      if (charBadge) { charBadge.style.display = "inline-block"; charBadge.textContent = userInput.value.length + "c"; }
+      e.preventDefault();
+    }
+  });
+}
+if (chatForm) {
+  var origSubmit = chatForm.onsubmit;
+  chatForm.onsubmit = function(e) {
+    var txt = userInput.value.trim();
+    if (txt) { promptHistory.push(txt); historyCursor = -1; }
+    if (charBadge) charBadge.style.display = "none";
+    if (origSubmit) origSubmit.call(this, e);
+  };
+}
 
 initAuthAndPlans();
 applyUserPrefs(getUserPrefsSnapshot());
